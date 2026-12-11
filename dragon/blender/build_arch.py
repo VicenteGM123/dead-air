@@ -584,15 +584,21 @@ def landing():
     b = MeshBuilder('landing')
     W, Dp, H = 12.0, 7.0, 3.6
     b.box((0, -Dp / 2, -H / 2 - 0.2), (W, Dp, H + 0.4), DARK)
-    # flagstones
+    # an oak deck: planks across the balcony in staggered lengths
     rr = lib.rng(12)
-    nx, ny = 10, 6
-    for i in range(nx):
-        for j in range(ny):
-            x0 = -W / 2 + 0.3 + i * (W - 0.6) / nx
-            y0 = -Dp + 0.3 + j * (Dp - 0.3) / ny
-            b.box((x0 + (W - 0.6) / nx / 2, y0 + (Dp - 0.3) / ny / 2, -0.09 + rr.uniform(-0.012, 0.0)),
-                  ((W - 0.6) / nx - 0.035, (Dp - 0.3) / ny - 0.035, 0.18), STONE, bevel=0.025, color=tint())
+    pw = 0.34
+    rows = int((Dp - 0.3) / pw)
+    for j in range(rows):
+        y = -Dp + 0.3 + (j + 0.5) * (Dp - 0.3) / rows
+        x = -W / 2 + 0.3 - rr.uniform(0.0, 1.6)
+        while x < W / 2 - 0.3:
+            ln = rr.uniform(1.6, 3.4)
+            x0, x1 = max(x, -W / 2 + 0.3), min(x + ln, W / 2 - 0.3)
+            if x1 - x0 > 0.25:
+                v = rr.uniform(0.82, 1.05)
+                b.box(((x0 + x1) / 2, y, -0.06 + rr.uniform(-0.006, 0.0)), (x1 - x0 - 0.025, (Dp - 0.3) / rows - 0.025, 0.12),
+                      'wood', bevel=0.012, color=(v, v * 0.96, v * 0.92))
+            x += ln
     b.box((0, -Dp / 2 - 0.3, -0.07), (2.2, 2.2, 0.16), GOLD, bevel=0.02, xf=tr(0, -Dp / 2 - 0.3, 0) @ rot_z(math.pi / 4) @ tr(0, Dp / 2 + 0.3, 0))
     b.box((0, -Dp / 2 - 0.3, -0.06), (1.7, 1.7, 0.16), TRIM, bevel=0.02, xf=tr(0, -Dp / 2 - 0.3, 0) @ rot_z(math.pi / 4) @ tr(0, Dp / 2 + 0.3, 0))
     # kerb, frieze and faces (front and both sides) with a blind arcade

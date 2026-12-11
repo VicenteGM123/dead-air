@@ -763,17 +763,21 @@ func _sale_point() -> Vector3:
 
 
 ## The gold's collision matches GoldSea.height() (what everything is placed on).
-## The gold's collision (a height map) matches the height the game places things on, everywhere off the stone.
+## The gold's collision (a height map) matches the height the game places things on, wherever it is not steep.
 func _t_gold() -> void:
 	var sea: GoldSea = (main.level as Level).gold
 	var space: PhysicsDirectSpaceState3D = (main as Node3D).get_world_3d().direct_space_state
 	var worst := 0.0
 	var worst_at := Vector3.ZERO
 	var misses := 0
+	# Fixed points (seeded), only where something can lie or walk: on steep cells the placement height is the higher
+	# of the two triangulations on purpose, so it may sit well above the collision there.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
 	for k in 4000:
-		var x := randf_range(-15.5, 15.5)
-		var z := randf_range(-53.5, -14.0)
-		if sea.platform_distance(x, z).x < 0.05:
+		var x := rng.randf_range(-15.5, 15.5)
+		var z := rng.randf_range(-53.5, -14.0)
+		if sea.platform_distance(x, z).x < 0.05 or sea.normal(x, z).y < 0.85:
 			continue
 		var q := PhysicsRayQueryParameters3D.create(Vector3(x, 10.0, z), Vector3(x, -10.0, z), Layers.WORLD)
 		q.exclude = []

@@ -14,7 +14,8 @@ static func _add_particles(parent: Node, p: GPUParticles3D) -> GeometryInstance3
 		return p
 	var c := CPUParticles3D.new()
 	c.convert_from_particles(p)
-	c.name = p.name
+	if p.name != &"":
+		c.name = p.name
 	c.transform = p.transform
 	c.emitting = p.emitting
 	c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

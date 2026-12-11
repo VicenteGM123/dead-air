@@ -734,6 +734,17 @@ def main():
         for q in lg['samples'][-6::2]:
             nest.append([round(q['p'].x + ROOT_WORLD[0], 3), round(-q['p'].y + ROOT_WORLD[2], 3),
                          round(q['p'].z + ROOT_WORLD[1] - q['rz'], 3), round(q['rx'], 3)])
+    # Where the key rests: along the paw, the spot whose surface under a 0.24 m disc is lowest; the rest's top is the
+    # highest vertex under that disc.
+    paw, pfw = legs['fore_r']['paw'], legs['fore_r']['paw_fw']
+    best = None
+    for k in range(9):
+        c = paw + pfw * (-0.15 + 0.05 * k)
+        top = max((v.z for v in part.verts if math.hypot(v.x - c.x, v.y - c.y) < 0.24), default=c.z)
+        if best is None or top < best[0]:
+            best = (top, c)
+    key_spot = Vector((best[1].x, best[1].y, best[0] + 0.01))
+    print('key rest at %s (paw centre %s)' % (tuple(round(x, 2) for x in key_spot), tuple(round(x, 2) for x in paw)))
     tipq = ss(LM['tip'])
     paw = legs['fore_r']['samples'][-1]['p']
     out = dict(
@@ -746,10 +757,9 @@ def main():
         bait=[dict(id='crown', position=to_godot(tipq['p'] + tipq['tan'] * 1.2 + tipq['side'] * 0.5)),
               dict(id='goblet', position=to_godot(paw + Vector((0.9, -0.6, 0)))),
               dict(id='gem', position=to_godot(tipq['p'] + tipq['tan'] * 0.9 - tipq['side'] * 1.1))],
-        # The dragon's key lies across the top of its right forepaw (the game adds a flat rest there).
-        key_rest=dict(position=to_godot(Vector((legs['fore_r']['paw'].x, legs['fore_r']['paw'].y,
-                                                 legs['fore_r']['paw_top']))),
-                      forward=to_godot(legs['fore_r']['paw_fw']), size=[0.44, 0.04, 0.5]),
+        # The dragon's key lies across the top of its right forepaw (the game adds a flat rest there), at the height
+        # of the highest scale under it so it sits on the paw, not in it.
+        key_rest=dict(position=to_godot(key_spot), forward=to_godot(legs['fore_r']['paw_fw']), size=[0.44, 0.04, 0.5]),
         bones=rig.names(),
         tail_bones=['tail%d' % i for i in range(10)],
         neck_bones=['neck%d' % i for i in range(4)],

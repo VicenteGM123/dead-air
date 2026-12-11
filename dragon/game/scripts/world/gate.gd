@@ -137,7 +137,7 @@ func _build_lock() -> void:
 func _build_exit() -> void:
 	# A cold light in the passage (the outside); it warms to daylight when the gate opens.
 	_out_light = OmniLight3D.new()
-	_out_light.light_color = Color(0.55, 0.65, 0.85)
+	_out_light.light_color = Color(0.68, 0.74, 0.86)
 	_out_light.light_energy = 0.9
 	_out_light.omni_range = 3.5
 	_out_light.position = Vector3(0.0, 1.6, _z + 2.2)

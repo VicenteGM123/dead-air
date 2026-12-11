@@ -34,9 +34,9 @@ const PLINTH := 8.0
 ## ROOT_WORLD; keep them equal).
 const DRAGON_POS := Vector3(0.5, -2.85, -46.5)
 const DRAGON_YAW := 0.0
-## In the browser (Compatibility renderer, WebGL 2) every shadowed omni light draws the scene again: only the shaft
-## over the dragon keeps its shadow there.
-static var light_shadows := not OS.has_feature("web")
+## In the browser (Compatibility renderer, WebGL 2) every shadowed omni light draws the scene again: no lamp casts
+## shadows there.
+static var light_shadows := RenderingServer.get_current_rendering_method() != "gl_compatibility"
 
 var stone: SurfaceMaterial
 var coin_heap: SurfaceMaterial
@@ -113,15 +113,16 @@ func _environment() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.03, 0.04, 0.09)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.46, 0.52, 0.78)
+	env.ambient_light_color = Color(0.52, 0.55, 0.7)
 	env.ambient_light_energy = 0.95 if compat else 0.62
-	# Metals need something to reflect where no probe reaches: a firelit gold horizon under a blue vault, used only
-	# for reflections (the background stays dark).
+	# Metals need something to reflect where no probe reaches: a warm firelit hall all round, used only for
+	# reflections (the background stays dark). Warm overhead too: looking down at the gold reflects it, and a blue
+	# "sky" there turns the coins grey.
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.12, 0.17, 0.36)
-	sky_mat.sky_horizon_color = Color(0.72, 0.5, 0.25)
-	sky_mat.ground_horizon_color = Color(0.62, 0.42, 0.2)
-	sky_mat.ground_bottom_color = Color(0.3, 0.2, 0.1)
+	sky_mat.sky_top_color = Color(0.5, 0.36, 0.22)
+	sky_mat.sky_horizon_color = Color(0.78, 0.55, 0.28)
+	sky_mat.ground_horizon_color = Color(0.66, 0.45, 0.22)
+	sky_mat.ground_bottom_color = Color(0.36, 0.24, 0.12)
 	sky_mat.sky_curve = 0.25
 	sky_mat.ground_curve = 0.2
 	sky_mat.sun_angle_max = 0.0
@@ -162,7 +163,7 @@ func _environment() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.12
 	env.adjustment_contrast = 1.06
-	env.adjustment_brightness = 1.04
+	env.adjustment_brightness = 1.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -189,6 +190,15 @@ func _dungeon() -> void:
 	_sale_crate(SALE_CENTER, Vector3(0.95, 0.55, 1.4))
 	_table(Vector3(3.05, 0.0, 2.6), Vector3(0.95, 0.78, 1.7))
 	var straw_mound := _mound(Vector3(-2.9, 0.0, 5.7), 0.9, 0.16, straw, TreasureFactory.material_for(straw, Color(0.78, 0.64, 0.35)))
+	# Barrels and a crate stacked in the corners by the corridor.
+	var bshape := CylinderShape3D.new()
+	bshape.radius = 0.36
+	bshape.height = 0.95
+	var cshape := BoxShape3D.new()
+	cshape.size = Vector3(0.8, 0.8, 0.8)
+	for sp in [["barrel", Vector3(3.45, 0.0, -0.5), 0.4, bshape], ["barrel", Vector3(2.7, 0.0, -0.45), 1.3, bshape],
+			["crate", Vector3(-3.4, 0.0, -0.4), 0.15, cshape]]:
+		_decor_solid(sp[0], sp[1], sp[2], sp[3])
 	straw_mound.name = "Straw"
 
 
@@ -682,13 +692,22 @@ func _lights() -> void:
 	_torch(Vector3(-3.7, 2.0, 0.6), Vector3(1, 0, 0), 1.5, true)
 	_torch(Vector3(3.7, 2.0, 5.2), Vector3(-1, 0, 0), 1.3, true)
 	_torch(Vector3(0.83, 1.8, -3.5), Vector3(-1, 0, 0), 0.8, false)
+	# A small cartwheel of candles over the middle of the dungeon: the safe room is warm.
+	add_child(Kit.instance("props", "wheel_chandelier", Transform3D(Basis.from_scale(Vector3.ONE * 0.42), Vector3(0.0, 3.05, 2.6)), false))
+	var hearth := OmniLight3D.new()
+	hearth.light_color = Color(1.0, 0.72, 0.45)
+	hearth.light_energy = 1.3
+	hearth.omni_range = 7.5
+	hearth.omni_attenuation = 1.0
+	hearth.position = Vector3(0.0, 2.1, 2.6)
+	add_child(hearth)
 	# Vault: braziers on the landing and the platforms.
 	_brazier(Vector3(-5.2, 0.0, -12.3), 3.0, true)
 	_brazier(Vector3(5.2, 0.0, -12.3), 3.0, false)
-	_brazier(Vector3(-2.55, STONE_TOP, C1.z - 2.55), 3.4, true)
-	_brazier(Vector3(2.55, STONE_TOP, C1.z - 2.55), 3.4, false)
-	_brazier(Vector3(-2.55, STONE_TOP, C2.z + 2.55), 3.6, true)
-	_brazier(Vector3(2.55, STONE_TOP, C2.z + 2.55), 3.6, true)
+	_brazier(Vector3(-2.55, STONE_TOP, C1.z - 2.55), 2.8, true)
+	_brazier(Vector3(2.55, STONE_TOP, C1.z - 2.55), 2.8, false)
+	_brazier(Vector3(-2.55, STONE_TOP, C2.z + 2.55), 3.0, true)
+	_brazier(Vector3(2.55, STONE_TOP, C2.z + 2.55), 3.0, true)
 	# Hanging lanterns over the aisles (only these light the walls; the nave has its chandeliers).
 	for p in [Vector2(-12.8, -21.0), Vector2(12.8, -21.0), Vector2(-12.8, -31.0), Vector2(12.8, -31.0)]:
 		_lamp(Vector3(p.x, CEILING, p.y), true)
@@ -702,7 +721,7 @@ func _lights() -> void:
 			Vector2(12.0, -26.0), Vector2(-12.0, -42.0), Vector2(12.0, -42.0), Vector2(0.0, -49.0)]:
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.78, 0.5)
-		l.light_energy = 1.1
+		l.light_energy = 0.9
 		l.light_indirect_energy = 0.0
 		l.light_volumetric_fog_energy = 0.15
 		l.omni_range = 12.0
@@ -721,7 +740,9 @@ func _lights() -> void:
 	shaft.spot_range = 30.0
 	shaft.spot_angle = 11.0
 	shaft.spot_attenuation = 0.6
-	shaft.shadow_enabled = true
+	# Its shadow (the dragon's on the gold) only where the renderer handles it well: the Compatibility renderer
+	# (browser) streaks a spot shadow across the coins.
+	shaft.shadow_enabled = RenderingServer.get_current_rendering_method() != "gl_compatibility"
 	shaft.shadow_bias = 0.12
 	shaft.shadow_normal_bias = 2.5
 	add_child(shaft)
@@ -826,18 +847,7 @@ func _clutter_wood() -> void:
 		["crate", Vector3(12.2, STONE_TOP, -39.2), 0.8, crate],
 	]
 	for sp in spots:
-		var shape: Shape3D = sp[3]
-		var pos: Vector3 = sp[1]
-		add_child(Kit.instance("props", sp[0], Transform3D(Basis(Vector3.UP, sp[2]), pos)))
-		var body := StaticBody3D.new()
-		body.collision_layer = Layers.WORLD
-		body.set_meta(&"surface", wood)
-		body.position = pos + Vector3(0.0, 0.475 if shape is CylinderShape3D else 0.4, 0.0)
-		body.rotation.y = sp[2]
-		var cs := CollisionShape3D.new()
-		cs.shape = shape
-		body.add_child(cs)
-		add_child(body)
+		_decor_solid(sp[0], sp[1], sp[2], sp[3])
 	# An ore cart sunk in the gold between the pillars, and a ladder left against a pillar.
 	var cp := Vector3(-12.4, 0.0, -31.2)
 	cp.y = gold.height(cp.x, cp.z) - 0.25
@@ -845,6 +855,20 @@ func _clutter_wood() -> void:
 	var bx := n.cross(Vector3.FORWARD).normalized()
 	add_child(Kit.instance("props", "mine_cart", Transform3D(Basis(bx, n, bx.cross(n)) * Basis(Vector3.UP, 0.5), cp)))
 	add_child(Kit.instance("props", "ladder", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(6.6, STONE_TOP, -24.9))))
+
+
+## A barrel or crate from the props kit standing at `pos`, with its collision (wood).
+func _decor_solid(piece: String, pos: Vector3, yaw: float, shape: Shape3D) -> void:
+	add_child(Kit.instance("props", piece, Transform3D(Basis(Vector3.UP, yaw), pos)))
+	var body := StaticBody3D.new()
+	body.collision_layer = Layers.WORLD
+	body.set_meta(&"surface", wood)
+	body.position = pos + Vector3(0.0, 0.475 if shape is CylinderShape3D else 0.4, 0.0)
+	body.rotation.y = yaw
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	body.add_child(cs)
+	add_child(body)
 
 
 ## Banners down the nave-facing sides of the pillars, blue and red in turn.

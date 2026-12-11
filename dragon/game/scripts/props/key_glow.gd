@@ -9,7 +9,7 @@ var _halo: MeshInstance3D
 var _halo_mat: StandardMaterial3D
 var _beam: MeshInstance3D
 var _beam_mat: ShaderMaterial
-var _beam_a := 0.6
+var _beam_a := 1.0
 ## Once picked up, the beam is gone for good (you know where the key is now).
 var _taken := false
 var _t := 0.0
@@ -53,8 +53,8 @@ func _build() -> void:
 	# A faint column of golden light rising from it: seen from below the paw and from across the hall.
 	_beam = MeshInstance3D.new()
 	var bq := QuadMesh.new()
-	bq.size = Vector2(0.5, 2.6)
-	bq.center_offset = Vector3(0.0, 1.3, 0.0)
+	bq.size = Vector2(0.8, 4.0)
+	bq.center_offset = Vector3(0.0, 2.0, 0.0)
 	_beam.mesh = bq
 	_beam_mat = ShaderMaterial.new()
 	_beam_mat.shader = load("res://assets/shaders/key_beam.gdshader")
@@ -76,6 +76,6 @@ func _process(delta: float) -> void:
 	# The beam marks where the key lies; once taken it fades (you know where it is).
 	_beam.global_position = global_position
 	_taken = _taken or held
-	_beam_a = move_toward(_beam_a, 0.0 if _taken else lerpf(0.5, 0.75, pulse), delta * 2.0)
+	_beam_a = move_toward(_beam_a, 0.0 if _taken else lerpf(0.9, 1.3, pulse), delta * 2.0)
 	_beam_mat.set_shader_parameter(&"strength", _beam_a)
 	_beam.visible = _beam_a > 0.001
