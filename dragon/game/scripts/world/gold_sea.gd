@@ -105,9 +105,11 @@ func platform_distance(x: float, z: float) -> Vector2:
 
 func _shape(x: float, z: float) -> float:
 	var h := base_level + _noise.get_noise_2d(x, z) * 0.45 + _ripple.get_noise_2d(x, z) * 0.06
-	# Piled up against the side walls and the far wall.
-	h += 1.9 * smoothstep(11.0, 15.8, absf(x)) * (0.7 + 0.3 * _noise.get_noise_2d(z * 2.0, 5.0))
+	# Piled up against the side walls, the far wall and the entrance wall beside the landing: seen from the landing,
+	# the hall is gold up to the walls.
+	h += 3.2 * smoothstep(9.5, 15.8, absf(x)) * (0.7 + 0.3 * _noise.get_noise_2d(z * 2.0, 5.0))
 	h += 2.4 * smoothstep(-48.0, -53.5, z)
+	h += 2.2 * smoothstep(-17.0, -7.0, z) * smoothstep(6.5, 11.0, absf(x))
 	# The dragon's mountain.
 	var m := Vector2((x - mountain_center.x) * 0.92, z - mountain_center.y)
 	var r := m.length() / mountain_radius
@@ -121,8 +123,9 @@ func _dune_height(x: float, z: float) -> float:
 	var d := 0.5 + 0.5 * _dunes.get_noise_2d(x, z)
 	var side := smoothstep(2.5, 11.0, absf(x))
 	var h := d * d * 3.4 * (0.4 + 0.6 * side) + side * 0.9
-	# lower toward the entrance, where the landing looks out over the sea
-	return h * lerpf(0.45, 1.0, smoothstep(-13.0, -22.0, z))
+	# lower toward the entrance in the middle, where the landing looks out over the sea
+	var calm := lerpf(0.45, 1.0, smoothstep(-13.0, -22.0, z))
+	return h * lerpf(calm, 1.0, smoothstep(6.0, 10.0, absf(x)))
 
 
 ## Below every platform's edge, sloping up away from it.
