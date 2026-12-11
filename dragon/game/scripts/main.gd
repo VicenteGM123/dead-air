@@ -30,8 +30,8 @@ func _ready() -> void:
 
 	dragon = Dragon.new()
 	dragon.name = "Dragon"
-	dragon.position = Vector3(Level.HOARD_CENTER.x, Level.HOARD_HEIGHT - 0.12, Level.HOARD_CENTER.z + 0.2)
-	dragon.rotation.y = 0.45
+	dragon.position = Level.DRAGON_POS
+	dragon.rotation.y = Level.DRAGON_YAW
 	add_child(dragon)
 	dragon.room_factor = level.room_factor
 
@@ -100,7 +100,8 @@ func _physics_process(dt: float) -> void:
 	if _settle >= SETTLE_TIME:
 		var asleep := 0
 		for t in layout.spawned:
-			if is_instance_valid(t) and t.linear_velocity.length() < 0.15 and t.angular_velocity.length() < 0.6:
+			# The hoard has lain here for centuries: whatever is only creeping now is at rest.
+			if is_instance_valid(t) and t.linear_velocity.length() < 0.4 and t.angular_velocity.length() < 2.0:
 				t.sleeping = true
 				asleep += 1
 		print("DRAGON settled: %d / %d treasures at rest" % [asleep, layout.spawned.size()])

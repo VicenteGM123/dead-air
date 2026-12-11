@@ -12,7 +12,7 @@ extends Resource
 
 @export_group("Hearing")
 ## Within this distance (m) a noise is heard at full loudness; beyond it, loudness falls as 1/distance.
-@export var hearing_distance := 2.5
+@export var hearing_distance := 6.0
 @export var min_perceived := 0.03
 @export var alert_gain := 9.0
 @export var cluster_time := 1.6

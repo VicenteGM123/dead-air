@@ -22,20 +22,30 @@ func _run() -> void:
 	(main.dragon as Dragon).config.alert_gain = 0.0
 	await _frames(70)
 	var only: PackedStringArray = Run.args.get("only", "").split(",", false)
+	var dr: Dragon = main.dragon
 	var views := [
 		["dungeon", Vector3(0.6, 0, 4.3), Vector3(0.0, 1.2, -3.0), false],
 		["crate", Vector3(-1.2, 0, 3.4), Vector3(-3.0, 0.3, 2.0), false],
 		["corridor", Vector3(0.0, 0, -0.8), Vector3(0.0, 1.0, -9.0), false],
-		["lair", Vector3(0.0, 0, -7.2), Vector3(1.0, 0.6, -18.0), false],
-		["hoard", Vector3(-2.5, 0, -15.0), Vector3(1.4, 0.8, -20.0), false],
-		["dragon_head", Vector3(-1.6, 0, -18.0), (main.dragon as Dragon).head_position(), true],
+		["vault_reveal", Vector3(0.0, 0, -7.6), Vector3(0.0, 1.5, -40.0), false],
+		["landing_edge", Vector3(3.0, 0, -12.4), Vector3(-1.0, -2.0, -26.0), false],
+		["causeway", Vector3(0.0, -2.4, -19.0), Vector3(0.0, 0.5, -42.0), false],
+		["gold_side", Vector3(-5.95, -2.4, -25.5), Vector3(-11.0, -1.5, -33.0), false],
+		["ceiling", Vector3(0.0, -2.4, -22.0), Vector3(0.0, 15.0, -30.0), false],
+		["dais", Vector3(0.6, -2.4, -32.0), dr.head_position() + Vector3(0, 1.0, 0), false],
+		["dragon_head", Vector3(1.0, -2.4, -36.6), dr.head_position(), true],
+		["dragon_side", Vector3(-5.5, -2.4, -33.5), dr.to_global(DragonModel.v3(DragonModel.data().chest)), false],
 		["entrance_pile", Vector3(-1.5, 0, -8.0), Vector3(-1.5, 0.1, -9.2), true],
+		# free cameras (not the dwarf's view): the whole hall and the dragon
+		["overview", Vector3(0.0, 9.0, -12.0), Vector3(0.0, -1.0, -40.0), "free"],
+		["dragon_profile", Vector3(-12.5, 3.5, -36.0), Vector3(1.0, 0.0, -44.0), "free"],
+		["dragon_front", Vector3(1.5, 1.0, -31.0), Vector3(0.0, 0.0, -42.0), "free"],
 	]
 	for p in main.layout.placements:
 		var o: Vector3 = p.position
-		var to_ent := (LairLayout.ENTRANCE - o)
-		to_ent.y = 0.0
-		views.append(["pile_" + String(p.name), o + to_ent.normalized() * 1.25, o + Vector3(0, 0.2, 0), true])
+		var to_face: Vector3 = p.face - o
+		to_face.y = 0.0
+		views.append(["pile_" + String(p.name), o + to_face.normalized() * 1.25, o + Vector3(0, 0.2, 0), true])
 	for v in views:
 		if not only.is_empty() and not only.has(v[0]):
 			continue
@@ -51,15 +61,25 @@ func _frames(n: int) -> void:
 		await get_tree().process_frame
 
 
-func _view(shot_name: String, pos: Vector3, look: Vector3, crouch: bool) -> void:
+func _view(shot_name: String, pos: Vector3, look: Vector3, crouch: Variant) -> void:
+	var cam: PlayerCamera = main.cam
+	if crouch is String:
+		var follow := cam.player
+		cam.player = null
+		cam.global_transform = Transform3D(Basis.IDENTITY, pos).looking_at(look, Vector3.UP)
+		await _frames(int(Run.args.get("settle", "24")))
+		_save(shot_name)
+		await RenderingServer.frame_post_draw
+		cam.player = follow
+		return
 	var p: Player = main.player
 	p.debug_crouch = crouch
 	p.global_position = pos
 	p.velocity = Vector3.ZERO
 	p.reset_physics_interpolation()
-	await _frames(40)
+	await _frames(int(Run.args.get("settle", "24")))
 	(main.cam as PlayerCamera).look_at_point(look)
-	await _frames(12)
+	await _frames(8)
 	_save(shot_name)
 
 

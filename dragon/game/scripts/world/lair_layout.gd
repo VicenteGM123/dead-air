@@ -14,10 +14,19 @@ extends Node3D
 ## Everything spawns at (or just above) its resting pose and settles while the run starts behind the fade, with
 ## noise muted. Piles never spawn intersecting the dragon.
 
-## Candidate pile slots in the lair (x, z). Slot 0 is the closest to the entrance.
-const SLOTS := [Vector2(-6.0, -10.6), Vector2(5.7, -10.0), Vector2(1.2, -13.0), Vector2(-5.7, -15.9),
-	Vector2(6.0, -14.6), Vector2(-3.4, -18.6)]
-const ENTRANCE := Vector3(0.0, 0.0, -6.0)
+## Candidate pile slots on the vault's stone (the gold sea is no place for a careful pile): the landing, the
+## crossing C1, the pillar plinths (narrow ledges: piles there are lined up along the ledge, facing the nave) and
+## the dais right in front of the dragon's head. `face` is the point a pile turns its front to.
+const SLOTS := [
+	{"pos": Vector3(4.1, 0.0, -10.4), "face": Vector3(0.0, 0.0, -6.0), "jitter": 0.3},
+	{"pos": Vector3(-1.7, Level.STONE_TOP, -24.0), "face": Vector3(0.0, 0.0, -14.0), "jitter": 0.25},
+	{"pos": Vector3(1.8, Level.STONE_TOP, -25.1), "face": Vector3(0.0, 0.0, -14.0), "jitter": 0.25},
+	{"pos": Vector3(-6.25, Level.STONE_TOP, -27.0), "face": Vector3(0.0, 0.0, -27.0), "jitter": 0.08, "ledge": true},
+	{"pos": Vector3(6.25, Level.STONE_TOP, -27.2), "face": Vector3(0.0, 0.0, -27.2), "jitter": 0.08, "ledge": true},
+	{"pos": Vector3(-1.9, Level.STONE_TOP, -34.0), "face": Vector3(0.0, 0.0, -24.0), "jitter": 0.2},
+	{"pos": Vector3(6.25, Level.STONE_TOP, -37.0), "face": Vector3(0.0, 0.0, -37.0), "jitter": 0.08, "ledge": true},
+	{"pos": Vector3(-6.25, Level.STONE_TOP, -17.0), "face": Vector3(0.0, 0.0, -17.0), "jitter": 0.08, "ledge": true},
+]
 
 var level: Level
 var dragon: Dragon
@@ -41,19 +50,16 @@ func build(p_level: Level, p_dragon: Dragon, run_seed: int) -> void:
 	_shuffle(slots)
 	_shuffle(templates)
 	for i in slots.size():
-		var s: Vector2 = slots[i]
-		var origin := Vector3(s.x, 0.0, s.y) + Vector3(rng.randf_range(-0.3, 0.3), 0.0, rng.randf_range(-0.3, 0.3))
-		# Turn each pile so its interesting side roughly faces the way the dwarf comes in.
-		var to_entrance := ENTRANCE - origin
-		var yaw := atan2(to_entrance.x, to_entrance.z) + rng.randf_range(-0.7, 0.7)
+		var s: Dictionary = slots[i]
+		var j: float = s.jitter
+		var origin: Vector3 = s.pos + Vector3(rng.randf_range(-j, j), 0.0, rng.randf_range(-j, j) * (4.0 if s.get("ledge", false) else 1.0))
+		# Turn each pile so its interesting side roughly faces the way the dwarf comes.
+		var to_face: Vector3 = s.face - origin
+		var yaw := atan2(to_face.x, to_face.z) + (rng.randf_range(-0.12, 0.12) if s.get("ledge", false) else rng.randf_range(-0.6, 0.6))
 		var frame := Transform3D(Basis(Vector3.UP, yaw), origin)
 		var t: StringName = templates[i] if i < templates.size() else &"coin_mound"
-		placements.append({"name": t, "position": origin})
+		placements.append({"name": t, "position": origin, "face": s.face})
 		call("_" + String(t), frame)
-	level.coin_mound(Vector3(-7.4, 0.0, -22.4), 1.3, 0.28)
-	_loose_coins_on_mound(Vector3(-7.4, 0.0, -22.4), 1.3, 0.28, 12)
-	level.coin_mound(Vector3(6.9, 0.0, -23.0), 1.1, 0.25)
-	_loose_coins_on_mound(Vector3(6.9, 0.0, -23.0), 1.1, 0.25, 10)
 
 
 ## Total value of everything spawned (debug / balance).
@@ -82,6 +88,57 @@ func _spawn(id: String, xf: Transform3D) -> Treasure:
 	return t
 
 
+## The least upright gold normal around `p` (within `r`): a flat spot on a dune crest is not a safe place.
+func _steepest(p: Vector3, r: float) -> float:
+	var sea := level.gold
+	var lo := sea.normal(p.x, p.z).y
+	for k in 6:
+		var a := TAU * k / 6.0
+		lo = minf(lo, sea.normal(p.x + cos(a) * r, p.z + sin(a) * r).y)
+	return lo
+
+
+## Spawns a treasure resting on a surface point (normal `up`): its lowest collision point just touches it, so
+## nothing starts buried in the gold (a body that starts under a height field falls through it).
+func _spawn_on(id: String, b: Basis, surface: Vector3, up := Vector3.ZERO) -> Treasure:
+	if up == Vector3.ZERO:
+		up = level.gold.normal(surface.x, surface.z) if level.gold.contains(surface.x, surface.z) else Vector3.UP
+	var t := _spawn(id, Transform3D(b, surface))
+	t.global_position = surface + up * (-_lowest(t, b.inverse() * up) + 0.004)
+	t.set_meta(&"spawn_pos", t.global_position)
+	return t
+
+
+## Lowest extent of a treasure's collision shapes along `dir` (in its own frame).
+static func _lowest(t: Treasure, dir := Vector3.UP) -> float:
+	var lo := 0.0
+	for c in t.get_children():
+		var cs := c as CollisionShape3D
+		if cs == null or cs.shape == null:
+			continue
+		var pts := PackedVector3Array()
+		var sh := cs.shape
+		if sh is ConvexPolygonShape3D:
+			pts = (sh as ConvexPolygonShape3D).points
+		elif sh is BoxShape3D:
+			var e := (sh as BoxShape3D).size * 0.5
+			for k in 8:
+				pts.append(Vector3(e.x * (1 if k & 1 else -1), e.y * (1 if k & 2 else -1), e.z * (1 if k & 4 else -1)))
+		elif sh is CylinderShape3D:
+			var cy := sh as CylinderShape3D
+			for k in 16:
+				var a := TAU * k / 16.0
+				for y in [-cy.height * 0.5, cy.height * 0.5]:
+					pts.append(Vector3(cos(a) * cy.radius, y, sin(a) * cy.radius))
+		elif sh is SphereShape3D:
+			pts.append(Vector3(0, -(sh as SphereShape3D).radius, 0))
+		elif sh is CapsuleShape3D:
+			pts.append(Vector3(0, -(sh as CapsuleShape3D).height * 0.5, 0))
+		for q in pts:
+			lo = minf(lo, (cs.transform * q).dot(dir.normalized()))
+	return lo
+
+
 func _gem_id() -> String:
 	return ["gem_ruby", "gem_emerald", "gem_sapphire"][rng.randi() % 3]
 
@@ -106,61 +163,94 @@ func _entrance_spill(c: Vector3) -> void:
 	_spawn("tray", Transform3D(Basis(Vector3.UP, 0.4), c + Vector3(1.1, 0.0, -0.75)))
 
 
-## Loose treasure on the dragon's hoard: the richest and most dangerous ground.
+## Loose treasure on the gold around the dragon's mountain: the richest and most dangerous ground (every step on
+## the coins is loud, and the dragon is right there).
 func _hoard_loose() -> void:
-	var hc := Level.HOARD_CENTER
+	var sea := level.gold
 	var placed := 0
 	var tries := 0
-	while placed < 34 and tries < 400:
+	var spots: Array[Vector3] = []
+	while placed < 60 and tries < 1500:
 		tries += 1
-		var a := rng.randf() * TAU
-		var d := rng.randf_range(1.2, Level.HOARD_RADIUS - 0.2)
-		var p := hc + Vector3(cos(a) * d, 0.0, sin(a) * d)
-		p.y = Level.mound_height(Level.HOARD_RADIUS, Level.HOARD_HEIGHT, d)
-		if _hits_dragon(p, 0.15):
+		var p := Vector3(rng.randf_range(-11.0, 11.0), 0.0, rng.randf_range(-42.0, -17.0))
+		# away from the stone: the gold dips toward every wall and things would slide into the dip
+		if sea.platform_distance(p.x, p.z).x < 1.2:
 			continue
+		p.y = sea.height(p.x, p.z)
 		var id := "coin"
-		if placed % 11 == 5:
+		if placed % 9 == 4:
 			id = _gem_id()
-		var b := _slope_basis(hc, p, d)
-		_spawn(id, Transform3D(b, p + b.y * 0.012))
+		elif placed % 13 == 7:
+			id = "goblet"
+		# only where it lies fairly flat (on a steep dune it would slide and clink for ever; a goblet rolls)
+		# (and not up the dragon's mountain: it is steep, and anything that slides down it ends up in its claws)
+		var on_mountain := Vector2((p.x - sea.mountain_center.x) * 0.92, p.z - sea.mountain_center.y).length() < sea.mountain_radius * 0.85
+		if on_mountain or _steepest(p, 0.6) < (0.975 if id == "goblet" else 0.93) or _hits_dragon(p, 0.25):
+			continue
+		var crowded := false
+		for q in spots:
+			if q.distance_to(p) < 0.3:
+				crowded = true
+				break
+		if crowded:
+			continue
+		spots.append(p)
+		var b := _ground_basis(p)
+		if id.begins_with("gem"):
+			b = b * Basis(Vector3.RIGHT, PI * 0.5) # lying on its side, not on its point
+		var t := _spawn_on(id, b, p)
+		t.sleeping = true # lying in the coins for centuries
 		placed += 1
-	# A crown right by the dragon's nose, and a goblet near its forepaw.
-	for spec in [["crown", Vector3(-3.45, 0.0, 1.25)], ["goblet", Vector3(-2.7, 0.0, 1.5)], [_gem_id(), Vector3(-3.6, 0.0, -0.9)]]:
-		var p: Vector3 = dragon.to_global(spec[1])
-		var d := Vector2(p.x - hc.x, p.z - hc.z).length()
-		p.y = Level.mound_height(Level.HOARD_RADIUS, Level.HOARD_HEIGHT, d) + 0.01
-		if not _hits_dragon(p, 0.08):
-			var b := _slope_basis(hc, p, d)
-			_spawn(spec[0], Transform3D(b, p + b.y * 0.02))
+	# Right under its nose: a crown, a goblet by a forepaw, a gem (spots from dragon.json, moved to the flattest
+	# free ground nearby so they lie still).
+	for spec in dragon.model.bait_points():
+		var p := _flat_spot(spec.position, 2.5)
+		if p.x > 1e8:
+			continue
+		var on_stone := sea.platform_distance(p.x, p.z).x <= 0.0
+		var b := Basis(Vector3.UP, rng.randf() * TAU) if on_stone else _ground_basis(p)
+		var id: String = spec.id if spec.id != "gem" else _gem_id()
+		if id.begins_with("gem"):
+			b = b * Basis(Vector3.RIGHT, PI * 0.5)
+		var t := _spawn_on(id, b, p, Vector3.UP if on_stone else Vector3.ZERO)
+		if not on_stone:
+			t.sleeping = true
 
 
-func _slope_basis(center: Vector3, p: Vector3, d: float) -> Basis:
-	var dx := 0.02
-	var h0 := Level.mound_height(Level.HOARD_RADIUS, Level.HOARD_HEIGHT, maxf(d - dx, 0.0))
-	var h1 := Level.mound_height(Level.HOARD_RADIUS, Level.HOARD_HEIGHT, d + dx)
-	var out := Vector3(p.x - center.x, 0.0, p.z - center.z).normalized()
-	var n := Vector3(-out.x * (h1 - h0) / (2.0 * dx), 1.0, -out.z * (h1 - h0) / (2.0 * dx)).normalized()
+## The flattest free spot on the ground within `radius` of `near` (x > 1e8 if none).
+func _flat_spot(near: Vector3, radius: float) -> Vector3:
+	var sea := level.gold
+	var best := Vector3(1e9, 0, 0)
+	var best_n := -1.0
+	for i in 40:
+		var a := TAU * i / 40.0 * 3.7
+		var r := radius * sqrt(i / 40.0)
+		var p := near + Vector3(cos(a) * r, 0.0, sin(a) * r)
+		p.y = level.ground_height(p.x, p.z) + 0.01
+		if _hits_dragon(p, 0.3) or _hits_dragon(p + Vector3.UP * 0.15, 0.3):
+			continue
+		var on_stone := sea.platform_distance(p.x, p.z).x <= 0.0
+		var ny := 1.0 if on_stone else sea.normal(p.x, p.z).y
+		if ny < 0.93:
+			continue
+		var pdx := sea.platform_distance(p.x, p.z).x
+		if (on_stone and pdx > -0.3) or (not on_stone and pdx < 1.2):
+			continue # not right on the edge, nor in the dip at the foot of the stone
+		if ny > best_n + 0.02:
+			best_n = ny
+			best = p
+	return best
+
+
+## Lying on the gold: aligned with its surface, random spin.
+func _ground_basis(p: Vector3) -> Basis:
+	var n := level.gold.normal(p.x, p.z)
 	var x := n.cross(Vector3.FORWARD if absf(n.z) < 0.9 else Vector3.RIGHT).normalized()
-	var z := x.cross(n)
-	return Basis(x, n, z) * Basis(Vector3.UP, rng.randf() * TAU)
+	return Basis(x, n, x.cross(n)) * Basis(Vector3.UP, rng.randf() * TAU)
 
 
 func _hits_dragon(world_p: Vector3, margin: float) -> bool:
-	var p := dragon.to_local(world_p)
-	var body := (p - Vector3(0.2, 0.85, 0.0)) / Vector3(2.1 + margin, 1.05 + margin, 1.45 + margin)
-	if body.length() < 1.0:
-		return true
-	if p.distance_to(Vector3(-2.95, 0.5, 0.17)) < 0.75 + margin:
-		return true
-	for s in [-1.0, 1.0]:
-		if p.distance_to(Vector3(-2.3, 0.2, 0.66 * s)) < 0.45 + margin or p.distance_to(Vector3(1.0, 0.45, 1.0 * s)) < 0.8 + margin:
-			return true
-	for i in dragon.model.tail_rest.size():
-		var r := lerpf(0.42, 0.1, i / float(dragon.model.tail_rest.size() - 1))
-		if p.distance_to(dragon.model.tail_rest[i]) < r * 1.3 + margin:
-			return true
-	return false
+	return dragon.model.blocks(world_p, margin)
 
 
 func _loose_coins_on_mound(c: Vector3, radius: float, height: float, count: int) -> void:
@@ -219,7 +309,7 @@ func _chest_trap(f: Transform3D) -> void:
 func _sword_rack(f: Transform3D) -> void:
 	# A display rack: two posts with two tiers of U-shaped cradles; the swords lie across them, blade flat. Lifting
 	# one out cleanly means raising it straight up and over the pegs without knocking the one below (or the vases).
-	var wood_mat := TreasureFactory.material_for(level.wood)
+	var wood_mat := MatLib.get_mat("wood")
 	var rack := StaticBody3D.new()
 	rack.collision_layer = Layers.WORLD
 	rack.set_meta(&"surface", level.wood)
@@ -280,10 +370,7 @@ func _static_rock(xf: Transform3D, size: Vector3) -> void:
 	var bm := BoxMesh.new()
 	bm.size = size
 	m.mesh = bm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.5, 0.46, 0.42)
-	mat.roughness = 0.95
-	m.material_override = mat
+	m.material_override = MatLib.get_mat("stone_trim")
 	body.add_child(m)
 
 

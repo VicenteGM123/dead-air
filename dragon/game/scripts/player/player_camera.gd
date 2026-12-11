@@ -56,4 +56,5 @@ func _process(_delta: float) -> void:
 	if player == null:
 		return
 	var base := player.get_global_transform_interpolated().origin
-	global_transform = Transform3D(view_basis(), base + Vector3(0.0, float(player.get(&"eye_height")) + bob, 0.0))
+	var eye := float(player.get(&"eye_height")) + bob + float(player.get(&"step_offset"))
+	global_transform = Transform3D(view_basis(), base + Vector3(0.0, eye, 0.0))

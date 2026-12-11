@@ -155,9 +155,38 @@ static func _parts(d: TreasureData) -> Dictionary:
 			var mesh := _cached_mesh("shard_%d_%s" % [variant, key], func(): return MeshKit.hull_mesh(pts))
 			out.visuals.append(_mi(mesh, mat))
 			out.shapes.append(_cs(_cached_shape("shard_%d_%s" % [variant, key], func(): return _convex(pts))))
+	# The detailed look comes from the props kit (dragon/blender/build_props.py), drawn over the same colliders.
+	var piece := "t_" + String(KIT_PIECE.get(d.shape, ""))
+	if KIT_PIECE.has(d.shape) and Kit.has("props", piece):
+		var mi := MeshInstance3D.new()
+		mi.mesh = Kit.mesh("props", piece)
+		mi.scale = s
+		if d.shape == TreasureData.Shape.GEM:
+			var gm := MatLib.get_mat(_gem_kind(d))
+			for i in mi.mesh.get_surface_count():
+				mi.set_surface_override_material(i, gm)
+		out.visuals = [mi]
 	for v in out.visuals:
 		(v as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	return out
+
+
+const KIT_PIECE := {
+	TreasureData.Shape.COIN: "coin", TreasureData.Shape.GOBLET: "goblet", TreasureData.Shape.INGOT: "ingot",
+	TreasureData.Shape.GEM: "gem", TreasureData.Shape.CROWN: "crown", TreasureData.Shape.CHEST: "chest",
+	TreasureData.Shape.VASE: "vase", TreasureData.Shape.SWORD: "sword", TreasureData.Shape.TRAY: "tray",
+}
+
+
+static func _gem_kind(d: TreasureData) -> String:
+	var id := String(d.id)
+	for k in ["ruby", "emerald", "sapphire"]:
+		if id.contains(k):
+			return k
+	var t := d.tint
+	if t.r >= t.g and t.r >= t.b:
+		return "ruby"
+	return "emerald" if t.g >= t.b else "sapphire"
 
 
 static func _scale_profile(p: PackedVector2Array, s: Vector3) -> PackedVector2Array:

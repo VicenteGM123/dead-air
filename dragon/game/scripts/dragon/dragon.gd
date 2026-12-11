@@ -27,7 +27,9 @@ var model: DragonModel
 var _calm := 0.0
 var _breath_phase := 0.0
 var _twitch := 0.0
-var _anim := {"breath_amp": 0.035, "tail_amp": 0.03, "tail_speed": 0.4, "lift": 0.0, "eye": 0.0, "turn": 0.0}
+var _anim := {"breath_amp": 0.035, "tail_amp": 0.03, "tail_speed": 0.4, "lift": 0.0, "eye": 0.0, "turn": 0.0, "fire": 0.0}
+var _yaw := 0.0
+var _last_b := 0.0
 var _t := 0.0
 var _voice: AudioStreamPlayer3D
 var _breath: AudioStreamPlayer3D
@@ -43,24 +45,24 @@ func _ready() -> void:
 	model.name = "Model"
 	add_child(model)
 	model.build()
+	# Its voice comes from its head (and follows it when it lifts).
 	_breath = AudioStreamPlayer3D.new()
 	_breath.bus = &"World"
-	_breath.unit_size = 6.0
-	_breath.max_distance = 60.0
-	_breath.position = Vector3(-2.6, 0.6, 0.2)
-	add_child(_breath)
+	_breath.unit_size = 10.0
+	_breath.max_distance = 90.0
+	model.head_node.add_child(_breath)
 	_voice = AudioStreamPlayer3D.new()
 	_voice.bus = &"World"
-	_voice.unit_size = 10.0
-	_voice.max_distance = 80.0
-	_voice.position = Vector3(-2.6, 0.8, 0.2)
-	add_child(_voice)
+	_voice.unit_size = 16.0
+	_voice.max_distance = 120.0
+	model.head_node.add_child(_voice)
 	NoiseBus.noise.connect(_on_noise)
-	attention = to_global(Vector3(-6.0, 0.0, 2.0))
+	var d := DragonModel.data()
+	attention = to_global(DragonModel.v3(d.snout) + DragonModel.v3(d.snout_dir) * 6.0)
 
 
 func head_position() -> Vector3:
-	return model.head_pivot.global_position
+	return model.head_position()
 
 
 # --- hearing -------------------------------------------------------------------------------------------------
@@ -215,38 +217,28 @@ func _update_breath_audio(dt: float) -> void:
 
 
 func _animate(dt: float) -> void:
-	# Breathing: inhale in the first ~45% of the cycle, exhale in the second half.
+	# Breathing: inhale in the first ~45% of the cycle, exhale in the second half; smoke curls out on the exhale.
 	var b := sin(_breath_phase * TAU - PI * 0.5) * 0.5 + 0.5
-	var amp: float = _anim.breath_amp
-	model.body_pivot.scale = Vector3(1.0 + amp * 0.3 * b, 1.0 + amp * b, 1.0 + amp * 0.8 * b)
-	for nos in model.nostrils:
-		nos.scale = Vector3(0.05, 0.035, 0.04) * (1.0 + 0.25 * b)
+	model.set_breath(b, float(_anim.breath_amp) * 1.4)
+	model.set_smoke(state != State.AWAKE and b < _last_b and b > 0.2)
+	_last_b = b
+	model.set_fire(float(_anim.fire), b)
 	# Tail sway, growing toward the tip.
-	var ta: float = _anim.tail_amp
-	var ts: float = _anim.tail_speed
-	for i in model.tail.size():
-		var k := float(i) / (model.tail.size() - 1)
-		var w := sin(_t * ts - k * 2.2) * ta * k * k
-		model.tail[i].position = model.tail_rest[i] + Vector3(w * 0.6, absf(w) * 0.25, w)
+	model.set_tail(_t, float(_anim.tail_amp), float(_anim.tail_speed))
 	# Head: lift and turn toward what it heard.
-	var local_att := to_local(attention)
-	var neck_local := model.neck_pivot.position
-	var dir := local_att - neck_local
-	var yaw_goal := clampf(atan2(-dir.z, -dir.x), -0.6, 0.6) * float(_anim.turn)
-	var jerk := sin(_t * 37.0) * _twitch * 0.04
-	model.neck_pivot.rotation.y = lerp_angle(model.neck_pivot.rotation.y, yaw_goal, 1.0 - exp(-dt * 3.0))
-	model.neck_pivot.rotation.z = -float(_anim.lift) + jerk
-	model.head_pivot.rotation.z = float(_anim.lift) * 0.6
-	# Eyelids: open amount; a sleepy flicker when restless.
+	var d := DragonModel.data()
+	var head_rest := DragonModel.v3(d.head)
+	var to_att := to_local(attention) - head_rest
+	var f := DragonModel.v3(d.snout_dir)
+	var yaw_goal := clampf(atan2(f.z * to_att.x - f.x * to_att.z, f.x * to_att.x + f.z * to_att.z), -0.6, 0.6) * float(_anim.turn)
+	_yaw = lerp_angle(_yaw, yaw_goal, 1.0 - exp(-dt * 3.0))
+	var jerk := sin(_t * 37.0) * _twitch * 0.05
+	model.set_head(float(_anim.lift), _yaw, jerk)
+	# Eyes: open amount; a sleepy flicker when restless.
 	var eye: float = _anim.eye
 	_blink_t -= dt
 	if state == State.RESTLESS and _blink_t <= 0.0:
 		_blink_t = randf_range(2.5, 5.0)
-	var flick := 0.18 if state == State.RESTLESS and _blink_t > 0.0 and _blink_t < 0.25 else 0.0
-	eye = clampf(eye + flick + _twitch * 0.15 * float(state >= State.RESTLESS), 0.0, 1.0)
-	for lid in model.eyelids:
-		lid.scale = Vector3(1.0, lerpf(1.0, 0.16, eye), 1.0)
-		lid.position.y = 0.17 + lerpf(0.0, 0.11, eye)
-	for iris in model.irises:
-		var to_att := (iris.global_position - attention).normalized()
-		iris.rotation.y = lerp_angle(iris.rotation.y, clampf(atan2(to_att.z, to_att.x) - global_rotation.y, -0.5, 0.5) * 0.3, dt * 4.0)
+	var flick := 0.32 if state == State.RESTLESS and _blink_t > 0.0 and _blink_t < 0.25 else 0.0
+	eye = clampf(eye + flick + _twitch * 0.2 * float(state >= State.RESTLESS), 0.0, 1.0)
+	model.set_eyes(eye, attention)

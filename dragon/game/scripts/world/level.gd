@@ -1,36 +1,50 @@
 class_name Level
 extends Node3D
-## Builds the static world: the dungeon (safe room with the gate, the sale crate and a table), the corridor, and the
-## dragon's lair, with warm torch light, stone-block walls and flagstone floors. Placeholder geometry with a
-## coherent palette; the final dwarven architecture comes in the art phase.
+## Builds the static world: the dungeon (safe room with the gate, the sale crate and a table), the corridor, and
+## the dragon's vault: a colossal dwarven hall drowned in gold. The architecture comes from the Blender kit
+## (assets/models/arch.glb, see dragon/blender/build_arch.py) placed here with simple box collisions.
 ##
 ## Layout (metres, y up, the dwarf starts in the dungeon facing -Z):
-##   dungeon  x [-4, 4]     z [-1, 7]    ceiling 3.2   gate on the south wall (z = 7)
-##   corridor x [-1.1, 1.1] z [-6, -1]   ceiling 2.6
-##   lair     x [-9.5, 9.5] z [-25, -6]  ceiling 6.5   the dragon sleeps on its hoard around (1.5, -20.5)
+##   dungeon   x [-4, 4]     z [-1, 7]    floor 0, ceiling 3.2, gate on the south wall (z = 7)
+##   corridor  x [-1.1, 1.1] z [-6, -1]   floor 0, ceiling 2.6
+##   landing   x [-6, 6]     z [-13, -6]  floor 0: a balcony over the vault, stairs down at its front
+##   vault     x [-16, 16]   z [-54, -6]  stone floor -3.6 under a sea of coins (about -2.9), ceiling 18
+##             causeways (top -2.4) run from the stairs to the crossing C1 (z -24.5) and the dais C2 (z -34.5),
+##             with side causeways to the pillars' plinths; the dragon sleeps on a mountain of gold in front of
+##             the great door (z -54), flanked by two statues of dwarf kings.
 
 const DUNGEON := Rect2(-4.0, -1.0, 8.0, 8.0) # x, z, w, d
 const CORRIDOR := Rect2(-1.1, -6.0, 2.2, 5.0)
-const LAIR := Rect2(-9.5, -25.0, 19.0, 19.0)
+const LANDING := Rect2(-6.0, -13.0, 12.0, 7.0)
+const VAULT := Rect2(-16.0, -54.0, 32.0, 48.0)
+const VAULT_FLOOR := -3.6
+const STONE_TOP := -2.4
+const CEILING := 18.0
 const WALL_T := 0.6
-const HOARD_CENTER := Vector3(1.5, 0.0, -20.5)
-const HOARD_RADIUS := 4.3
-const HOARD_HEIGHT := 0.72
 const SPAWN := Vector3(0.0, 0.0, 4.6)
 const SALE_CENTER := Vector3(-3.0, 0.0, 2.2)
+const C1 := Vector3(0.0, STONE_TOP, -24.5)
+const C2 := Vector3(0.0, STONE_TOP, -34.5)
+const PILLARS := [Vector2(-9, -16), Vector2(9, -16), Vector2(-9, -26), Vector2(9, -26), Vector2(-9, -36), Vector2(9, -36)]
+const PLINTH := 8.0
+## Where the dragon lies (its model's origin) and how it is turned: curled on the mountain, head toward the dais.
+## Where the dragon's model is rooted (it was modelled lying on this very gold: dragon/blender/build_dragon.py,
+## ROOT_WORLD; keep them equal).
+const DRAGON_POS := Vector3(0.5, -2.85, -46.5)
+const DRAGON_YAW := 0.0
 
 var stone: SurfaceMaterial
 var coin_heap: SurfaceMaterial
 var wood: SurfaceMaterial
 var straw: SurfaceMaterial
 var sale_zone: SaleZone
+var gold: GoldSea
+## Flickering fire lights (torches, braziers).
 var torches: Array[OmniLight3D] = []
 
 var _rng := RandomNumberGenerator.new()
-var _stone_mat: StandardMaterial3D
-var _floor_mat: StandardMaterial3D
-var _wood_mat: StandardMaterial3D
-var _iron_mat: StandardMaterial3D
+var _wood_mat: Material
+var _iron_mat: Material
 var _t := 0.0
 
 
@@ -40,19 +54,17 @@ func build() -> void:
 	coin_heap = load("res://data/materials/coin_heap.tres")
 	wood = load("res://data/materials/wood.tres")
 	straw = load("res://data/materials/straw.tres")
-	_stone_mat = _vc_mat(0.92)
-	_floor_mat = _vc_mat(0.85)
-	_wood_mat = TreasureFactory.material_for(wood)
-	_iron_mat = TreasureFactory.material_for(load("res://data/materials/iron.tres"))
+	_wood_mat = MatLib.get_mat("wood")
+	_iron_mat = MatLib.get_mat("iron")
 	_environment()
-	_floor_and_ceilings()
-	_walls()
-	_dungeon_props()
-	_lair_props()
+	_dungeon()
+	_corridor()
+	_vault()
+	_gold()
 	_lights()
 
 
-## How much of a noise made at `p` reaches the dragon's lair: the dungeon is behind a corridor and thick walls.
+## How much of a noise made at `p` reaches the dragon: the dungeon is behind a corridor and thick walls.
 func room_factor(p: Vector3) -> float:
 	if p.z > -1.0:
 		return 0.06
@@ -63,6 +75,14 @@ func room_factor(p: Vector3) -> float:
 
 func in_lair(p: Vector3) -> bool:
 	return p.z < -6.0
+
+
+## Top of whatever is under (x, z) in the vault: a stone platform or the gold.
+func ground_height(x: float, z: float) -> float:
+	var pd := gold.platform_distance(x, z)
+	if pd.x <= 0.0:
+		return pd.y
+	return gold.height(x, z)
 
 
 func _process(delta: float) -> void:
@@ -78,17 +98,17 @@ func _process(delta: float) -> void:
 func _environment() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.025, 0.02, 0.018)
+	env.background_color = Color(0.012, 0.01, 0.01)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.42, 0.32, 0.25)
-	env.ambient_light_energy = 0.45
-	# Metals need something warm to reflect: a dim firelit "sky" used only for reflections (the background stays
-	# the dark colour), otherwise gold and silver reflect black.
+	env.ambient_light_color = Color(0.36, 0.3, 0.28)
+	env.ambient_light_energy = 0.32
+	# Metals need something warm to reflect where no probe reaches (the dungeon): a dim firelit "sky" used only
+	# for reflections (the background stays dark).
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.16, 0.1, 0.06)
-	sky_mat.sky_horizon_color = Color(0.62, 0.38, 0.18)
-	sky_mat.ground_horizon_color = Color(0.5, 0.3, 0.15)
-	sky_mat.ground_bottom_color = Color(0.22, 0.14, 0.08)
+	sky_mat.sky_top_color = Color(0.12, 0.08, 0.05)
+	sky_mat.sky_horizon_color = Color(0.5, 0.31, 0.15)
+	sky_mat.ground_horizon_color = Color(0.42, 0.26, 0.12)
+	sky_mat.ground_bottom_color = Color(0.18, 0.11, 0.06)
 	sky_mat.sky_curve = 0.25
 	sky_mat.ground_curve = 0.2
 	sky_mat.sun_angle_max = 0.0
@@ -97,82 +117,46 @@ func _environment() -> void:
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	env.sky = sky
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.05
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.15
 	env.ssao_enabled = true
-	env.ssao_radius = 1.2
-	env.ssao_intensity = 1.6
+	env.ssao_radius = 1.6
+	env.ssao_intensity = 1.8
+	env.ssil_enabled = true
+	env.ssil_radius = 4.0
+	env.ssil_intensity = 1.2
 	env.glow_enabled = true
-	env.glow_intensity = 0.35
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 1.1
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.07, 0.05, 0.04)
-	env.fog_density = 0.012
+	env.glow_intensity = 0.55
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.06
+	env.glow_hdr_threshold = 0.9
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.set_glow_level(0, 0.0)
+	env.set_glow_level(2, 1.0)
+	env.set_glow_level(4, 0.6)
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.018
+	env.volumetric_fog_albedo = Color(0.75, 0.68, 0.6)
+	env.volumetric_fog_anisotropy = 0.45
+	env.volumetric_fog_length = 48.0
+	env.volumetric_fog_detail_spread = 1.6
+	env.volumetric_fog_ambient_inject = 0.15
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.08
+	env.adjustment_saturation = 1.12
+	env.adjustment_contrast = 1.06
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
 
-# --- floors, ceilings, walls ---------------------------------------------------------------------------------
+# --- dungeon -------------------------------------------------------------------------------------------------
 
-func _floor_and_ceilings() -> void:
-	# One collision slab for every floor; the flagstones are visual.
-	var floor_body := _static_box(Vector3(0.0, -0.25, -9.0), Vector3(22.0, 0.5, 36.0), stone)
-	floor_body.name = "Floor"
-	_flagstones(DUNGEON, 0.7, Color(0.5, 0.46, 0.42))
-	_flagstones(CORRIDOR, 0.55, Color(0.47, 0.43, 0.39))
-	_flagstones(LAIR, 0.95, Color(0.55, 0.47, 0.4))
-	# Ceilings (collide too: nothing can be thrown out of the world).
-	_ceiling(DUNGEON, 3.2)
-	_ceiling(CORRIDOR, 2.6)
-	_ceiling(LAIR, 6.5)
-
-
-func _ceiling(r: Rect2, h: float) -> void:
-	var c := Vector3(r.position.x + r.size.x * 0.5, h + 0.25, r.position.y + r.size.y * 0.5)
-	var body := _static_box(c, Vector3(r.size.x + 0.2, 0.5, r.size.y + 0.2), stone)
-	var m := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(r.size.x, 0.1, r.size.y)
-	m.mesh = bm
-	m.material_override = _plain(Color(0.2, 0.17, 0.15), 1.0)
-	m.position = Vector3(0.0, -0.3, 0.0)
-	body.add_child(m)
-
-
-func _flagstones(r: Rect2, tile: float, base: Color) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var nx := int(ceil(r.size.x / tile))
-	var nz := int(ceil(r.size.y / tile))
-	var tx := r.size.x / nx
-	var tz := r.size.y / nz
-	for i in nx:
-		for j in nz:
-			var x0 := r.position.x + i * tx + 0.015
-			var z0 := r.position.y + j * tz + 0.015
-			var x1 := x0 + tx - 0.03
-			var z1 := z0 + tz - 0.03
-			var k := _rng.randf_range(0.82, 1.12)
-			var col := Color(base.r * k, base.g * k * _rng.randf_range(0.97, 1.02), base.b * k)
-			var y := _rng.randf_range(-0.012, 0.0)
-			_box_faces(st, Vector3(x0, y - 0.05, z0), Vector3(x1, y, z1), col, true)
-	# Grout underneath.
-	_box_faces(st, Vector3(r.position.x, -0.06, r.position.y), Vector3(r.end.x, -0.035, r.end.y), base * 0.45, true)
-	var m := MeshInstance3D.new()
-	m.mesh = st.commit()
-	m.material_override = _floor_mat
-	add_child(m)
-
-
-func _walls() -> void:
+func _dungeon() -> void:
 	var d := DUNGEON
 	var c := CORRIDOR
-	var l := LAIR
-	# Dungeon: north wall has the corridor opening; south wall has the gate opening.
+	_static_box(Vector3(0.0, -0.25, 3.0), Vector3(8.4, 0.5, 8.4), stone).name = "DungeonFloor"
+	_flagstones(d, 0.7)
+	_ceiling_beams(d, 3.2)
 	_wall_x(d.position.x, c.position.x, d.position.y, 3.2, -1.0)
 	_wall_x(c.end.x, d.end.x, d.position.y, 3.2, -1.0)
 	_lintel_x(c.position.x, c.end.x, d.position.y, 2.6, 3.2, -1.0)
@@ -181,79 +165,15 @@ func _walls() -> void:
 	_lintel_x(-0.8, 0.8, d.end.y, 2.2, 3.2, 1.0)
 	_wall_z(d.position.y, d.end.y, d.position.x, 3.2, -1.0)
 	_wall_z(d.position.y, d.end.y, d.end.x, 3.2, 1.0)
-	# Corridor sides.
-	_wall_z(c.position.y, c.end.y, c.position.x, 2.6, -1.0)
-	_wall_z(c.position.y, c.end.y, c.end.x, 2.6, 1.0)
-	# Lair: south wall with the corridor opening.
-	_wall_x(l.position.x, c.position.x, l.end.y, 6.5, 1.0)
-	_wall_x(c.end.x, l.end.x, l.end.y, 6.5, 1.0)
-	_lintel_x(c.position.x, c.end.x, l.end.y, 2.6, 6.5, 1.0)
-	_wall_x(l.position.x, l.end.x, l.position.y, 6.5, -1.0)
-	_wall_z(l.position.y, l.end.y, l.position.x, 6.5, -1.0)
-	_wall_z(l.position.y, l.end.y, l.end.x, 6.5, 1.0)
-	# Doorway frames (thick dwarven lintels).
-	for z in [d.position.y, l.end.y]:
-		for x in [c.position.x - 0.18, c.end.x + 0.18]: # flush with the corridor walls
-			_deco_box(Vector3(x, 1.3, z), Vector3(0.36, 2.6, 0.8), Color(0.58, 0.52, 0.46))
-		_deco_box(Vector3(0.0, 2.72, z), Vector3(2.9, 0.34, 0.86), Color(0.6, 0.54, 0.47))
+	add_child(Kit.instance("arch", "doorway", Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, d.position.y))))
+	_gate()
+	_sale_crate(SALE_CENTER, Vector3(0.95, 0.55, 1.4))
+	_table(Vector3(3.05, 0.0, 2.6), Vector3(0.95, 0.78, 1.7))
+	var straw_mound := _mound(Vector3(-2.9, 0.0, 5.7), 0.9, 0.16, straw, TreasureFactory.material_for(straw, Color(0.78, 0.64, 0.35)))
+	straw_mound.name = "Straw"
 
 
-## Wall along X at z, from x0 to x1; `side` = which side of z the room is NOT on (+1: wall face looks to -z).
-func _wall_x(x0: float, x1: float, z: float, h: float, side: float) -> void:
-	if x1 - x0 < 0.01:
-		return
-	_static_box(Vector3((x0 + x1) * 0.5, h * 0.5, z + side * WALL_T * 0.5), Vector3(x1 - x0, h, WALL_T), stone)
-	_blocks(Vector3(x0, 0.0, z), Vector3(1, 0, 0), x1 - x0, h, Vector3(0, 0, -side))
-
-
-func _wall_z(z0: float, z1: float, x: float, h: float, side: float) -> void:
-	_static_box(Vector3(x + side * WALL_T * 0.5, h * 0.5, (z0 + z1) * 0.5), Vector3(WALL_T, h, z1 - z0), stone)
-	_blocks(Vector3(x, 0.0, z0), Vector3(0, 0, 1), z1 - z0, h, Vector3(-side, 0, 0))
-
-
-func _lintel_x(x0: float, x1: float, z: float, y0: float, y1: float, side: float) -> void:
-	_static_box(Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, z + side * WALL_T * 0.5), Vector3(x1 - x0, y1 - y0, WALL_T), stone)
-	var m := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(x1 - x0, y1 - y0, WALL_T)
-	m.mesh = bm
-	m.material_override = _plain(Color(0.45, 0.4, 0.36), 0.95)
-	m.position = Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, z + side * WALL_T * 0.5)
-	add_child(m)
-
-
-## Staggered stone blocks on the inner face of a wall (visual only).
-func _blocks(origin: Vector3, along: Vector3, length: float, height: float, inward: Vector3) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var row_h := 0.46
-	var rows := int(ceil(height / row_h))
-	for r in rows:
-		var y0 := r * row_h
-		var y1 := minf(height, y0 + row_h)
-		var x := -(_rng.randf_range(0.0, 0.5) if r % 2 == 1 else 0.0)
-		while x < length:
-			var w := _rng.randf_range(0.55, 1.0)
-			var a := maxf(x, 0.0)
-			var b := minf(x + w, length)
-			if b - a > 0.05:
-				var k := _rng.randf_range(0.78, 1.1)
-				var col := Color(0.56 * k, 0.5 * k, 0.45 * k)
-				var depth := _rng.randf_range(0.03, 0.07)
-				var p0 := origin + along * (a + 0.012) + Vector3(0, y0 + 0.012, 0)
-				var p1 := origin + along * (b - 0.012) + Vector3(0, y1 - 0.012, 0) + inward * depth
-				_box_faces(st, _vmin(p0, p1), _vmax(p0, p1), col, false)
-			x += w
-	var m := MeshInstance3D.new()
-	m.mesh = st.commit()
-	m.material_override = _stone_mat
-	add_child(m)
-
-
-# --- dungeon -------------------------------------------------------------------------------------------------
-
-func _dungeon_props() -> void:
-	# The gate (the way out; the key opens it in a later phase).
+func _gate() -> void:
 	var gate := StaticBody3D.new()
 	gate.name = "Gate"
 	gate.collision_layer = Layers.WORLD
@@ -277,20 +197,8 @@ func _dungeon_props() -> void:
 		m.position = Vector3(-0.75 + i * 0.15, 1.1, DUNGEON.end.y)
 		gate.add_child(m)
 	for y in [0.35, 1.2, 2.05]:
-		var m := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(1.6, 0.06, 0.05)
-		m.mesh = bm
-		m.material_override = _iron_mat
-		m.position = Vector3(0.0, y, DUNGEON.end.y)
-		gate.add_child(m)
-	var lock := MeshInstance3D.new()
-	var lm := BoxMesh.new()
-	lm.size = Vector3(0.16, 0.2, 0.1)
-	lock.mesh = lm
-	lock.material_override = TreasureFactory.material_for(load("res://data/materials/gold.tres"), Color(0.7, 0.6, 0.5))
-	lock.position = Vector3(0.62, 1.15, DUNGEON.end.y - 0.04)
-	gate.add_child(lock)
+		_add_box(gate, Vector3(0.0, y, DUNGEON.end.y), Vector3(1.6, 0.06, 0.05), _iron_mat, false)
+	_add_box(gate, Vector3(0.62, 1.15, DUNGEON.end.y - 0.04), Vector3(0.16, 0.2, 0.1), MatLib.get_mat("gold_trim"), false)
 	# Beyond the gate: a short dark passage with a cold light (the outside).
 	_static_box(Vector3(0.0, -0.25, DUNGEON.end.y + 1.5), Vector3(2.0, 0.5, 3.0), stone)
 	var out := OmniLight3D.new()
@@ -299,18 +207,11 @@ func _dungeon_props() -> void:
 	out.omni_range = 3.5
 	out.position = Vector3(0.0, 1.6, DUNGEON.end.y + 2.2)
 	add_child(out)
+	var dark := MatLib.get_mat("stone_dark")
 	for x in [-1.0, 1.0]:
-		_deco_box(Vector3(x * 1.0, 1.4, DUNGEON.end.y + 1.6), Vector3(0.3, 2.8, 2.6), Color(0.3, 0.28, 0.27))
-	_deco_box(Vector3(0.0, 2.6, DUNGEON.end.y + 1.6), Vector3(2.0, 0.3, 2.6), Color(0.25, 0.23, 0.22))
-	_deco_box(Vector3(0.0, 1.2, DUNGEON.end.y + 3.0), Vector3(2.0, 2.6, 0.2), Color(0.05, 0.05, 0.06))
-
-	# The provisional sale crate: an open wooden bin against the west wall.
-	_sale_crate(SALE_CENTER, Vector3(0.95, 0.55, 1.4))
-	# A table for keeping things.
-	_table(Vector3(3.05, 0.0, 2.6), Vector3(0.95, 0.78, 1.7))
-	# Straw bedding in the corner.
-	var straw_mound := _mound(Vector3(-2.9, 0.0, 5.7), 0.9, 0.16, straw, Color(0.78, 0.64, 0.35))
-	straw_mound.name = "Straw"
+		_deco_box(Vector3(x, 1.4, DUNGEON.end.y + 1.6), Vector3(0.3, 2.8, 2.6), dark)
+	_deco_box(Vector3(0.0, 2.6, DUNGEON.end.y + 1.6), Vector3(2.0, 0.3, 2.6), dark)
+	_deco_box(Vector3(0.0, 1.2, DUNGEON.end.y + 3.0), Vector3(2.0, 2.6, 0.2), dark)
 
 
 func _sale_crate(c: Vector3, size: Vector3) -> void:
@@ -328,28 +229,13 @@ func _sale_crate(c: Vector3, size: Vector3) -> void:
 		[Vector3(-size.x * 0.5 + t * 0.5, size.y * 0.5, 0), Vector3(t, size.y, size.z)],
 	]
 	for p in parts:
-		var cs := CollisionShape3D.new()
-		var b := BoxShape3D.new()
-		b.size = p[1]
-		cs.shape = b
-		cs.position = c + p[0]
-		body.add_child(cs)
-		var m := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = p[1]
-		m.mesh = bm
-		m.material_override = _wood_mat
-		m.position = c + p[0]
-		body.add_child(m)
-	# Iron corner straps and a brass coin plaque on the front (no text: language-free).
+		_add_box(body, c + p[0], p[1], _wood_mat)
 	for zz in [-1.0, 1.0]:
-		var m := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(size.x + 0.02, 0.05, 0.03)
-		m.mesh = bm
-		m.material_override = _iron_mat
-		m.position = c + Vector3(0, size.y - 0.06, zz * (size.z * 0.5 + 0.005))
-		body.add_child(m)
+		_add_box(body, c + Vector3(0, size.y - 0.06, zz * (size.z * 0.5 + 0.005)), Vector3(size.x + 0.02, 0.05, 0.03), _iron_mat, false)
+		_add_box(body, c + Vector3(0, 0.08, zz * (size.z * 0.5 + 0.005)), Vector3(size.x + 0.02, 0.05, 0.03), _iron_mat, false)
+	for xx in [-1.0, 1.0]:
+		for zz in [-1.0, 1.0]:
+			_add_box(body, c + Vector3(xx * (size.x * 0.5 - 0.02), size.y * 0.5, zz * (size.z * 0.5 - 0.02)), Vector3(0.07, size.y + 0.02, 0.07), _iron_mat, false)
 	var plaque := MeshInstance3D.new()
 	var pm := CylinderMesh.new()
 	pm.top_radius = 0.11
@@ -357,7 +243,7 @@ func _sale_crate(c: Vector3, size: Vector3) -> void:
 	pm.height = 0.02
 	pm.radial_segments = 20
 	plaque.mesh = pm
-	plaque.material_override = TreasureFactory.material_for(load("res://data/materials/gold.tres"))
+	plaque.material_override = MatLib.get_mat("gold_trim")
 	plaque.rotation = Vector3(0.0, 0.0, PI * 0.5)
 	plaque.position = c + Vector3(size.x * 0.5 + 0.012, size.y * 0.55, 0)
 	body.add_child(plaque)
@@ -381,39 +267,364 @@ func _table(c: Vector3, size: Vector3) -> void:
 			_add_box(body, c + Vector3(sx * (size.x * 0.5 - 0.08), (size.y - top) * 0.5, sz * (size.z * 0.5 - 0.1)), Vector3(0.1, size.y - top, 0.1), _wood_mat)
 
 
-# --- lair ----------------------------------------------------------------------------------------------------
+func _ceiling_beams(r: Rect2, h: float) -> void:
+	var c := Vector3(r.position.x + r.size.x * 0.5, h + 0.25, r.position.y + r.size.y * 0.5)
+	_static_box(c, Vector3(r.size.x + 0.2, 0.5, r.size.y + 0.2), stone)
+	_deco_box(Vector3(c.x, h + 0.02, c.z), Vector3(r.size.x, 0.04, r.size.y), MatLib.get_mat("wood_dark"))
+	var beam := MatLib.get_mat("wood")
+	var n := int(r.size.y / 1.3)
+	for i in n:
+		var z := r.position.y + (i + 0.5) * r.size.y / n
+		_deco_box(Vector3(c.x, h - 0.12, z), Vector3(r.size.x, 0.24, 0.22), beam)
+	for x in [r.position.x + 0.15, r.end.x - 0.15]:
+		_deco_box(Vector3(x, h - 0.2, c.z), Vector3(0.3, 0.4, r.size.y), beam)
 
-func _lair_props() -> void:
-	for p in [Vector2(-4.2, -12.8), Vector2(4.2, -12.8), Vector2(-7.6, -19.6), Vector2(7.7, -18.2)]:
-		_pillar(Vector3(p.x, 0.0, p.y), 0.55, 6.5)
-	var hoard := _mound(HOARD_CENTER, HOARD_RADIUS, HOARD_HEIGHT, coin_heap, Color(1, 1, 1))
-	hoard.name = "Hoard"
-	_scatter_coins(HOARD_CENTER, HOARD_RADIUS, HOARD_HEIGHT, 520)
+
+# --- corridor ------------------------------------------------------------------------------------------------
+
+func _corridor() -> void:
+	var c := CORRIDOR
+	_static_box(Vector3(0.0, -0.25, (c.position.y + c.end.y) * 0.5), Vector3(c.size.x + 0.4, 0.5, c.size.y), stone)
+	_flagstones(c, 0.55)
+	_wall_z(c.position.y, c.end.y, c.position.x, 2.6, -1.0)
+	_wall_z(c.position.y, c.end.y, c.end.x, 2.6, 1.0)
+	var top := _static_box(Vector3(0.0, 2.85, (c.position.y + c.end.y) * 0.5), Vector3(c.size.x + 0.4, 0.5, c.size.y), stone)
+	top.name = "CorridorCeiling"
+	_deco_box(Vector3(0.0, 2.62, (c.position.y + c.end.y) * 0.5), Vector3(c.size.x, 0.04, c.size.y), MatLib.get_mat("stone_dark"))
+	var z := c.end.y - 0.9
+	while z > c.position.y + 1.4:
+		add_child(Kit.instance("arch", "rib", Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, z)), false))
+		z -= 1.2
 
 
-func _pillar(base: Vector3, r: float, h: float) -> void:
+# --- the vault -----------------------------------------------------------------------------------------------
+
+func _vault() -> void:
+	var y0 := VAULT_FLOOR
+	# Landing and the wall above it (the corridor comes out through the great portal).
+	_piece("landing", Vector3(0.0, 0.0, -6.0), PI)
+	_static_box(Vector3(0.0, -1.9, -9.5), Vector3(12.0, 3.8, 7.0), stone).name = "Landing"
+	_piece("gate_wall", Vector3(0.0, 0.0, -6.0), PI)
+	_static_box(Vector3(-3.55, 9.0, -5.3), Vector3(4.9, 18.0, 1.4), stone)
+	_static_box(Vector3(3.55, 9.0, -5.3), Vector3(4.9, 18.0, 1.4), stone)
+	_static_box(Vector3(0.0, 10.3, -5.3), Vector3(2.2, 15.4, 1.4), stone)
+	for x in [-11.0, 11.0]:
+		_piece("wall_plain", Vector3(x, y0, -6.0), PI)
+	_static_box(Vector3(0.0, 7.2, -5.2), Vector3(32.0, 21.6, 1.6), stone, Rect2(-6.0, 0.0, 12.0, 18.0))
+	# Balustrades around the landing, open where the stairs go down.
+	_balustrade_run(Vector3(-6.0, 0.0, -13.0), Vector3(-2.2, 0.0, -13.0))
+	_balustrade_run(Vector3(2.2, 0.0, -13.0), Vector3(6.0, 0.0, -13.0))
+	_balustrade_run(Vector3(-6.0, 0.0, -6.4), Vector3(-6.0, 0.0, -13.0))
+	_balustrade_run(Vector3(6.0, 0.0, -6.4), Vector3(6.0, 0.0, -13.0))
+	# Stairs (visual steps, a ramp to walk on) down to the causeway.
+	_piece("stairs", Vector3(0.0, 0.0, -13.0), PI)
+	_ramp(Vector3(0.0, -0.08, -13.0), Vector3(0.0, STONE_TOP - 0.08, -17.5), 4.0)
+	for x in [-2.2, 2.2]:
+		_ramp(Vector3(x, 0.75, -12.8), Vector3(x, STONE_TOP + 0.75, -17.6), 0.4, 1.6)
+	# Causeways and platforms (tops at STONE_TOP).
+	_piece("causeway", Vector3(0.0, STONE_TOP, -19.5), 0.0)
+	_piece("causeway", Vector3(0.0, STONE_TOP, -29.5), 0.0)
+	_piece("causeway_end", C1, 0.0)
+	_piece("causeway_end", C2, 0.0)
+	for s in [-1.0, 1.0]:
+		_piece("causeway", Vector3(s * 4.25, STONE_TOP, C1.z), PI * 0.5)
+		_piece("causeway", Vector3(s * 4.25, STONE_TOP, C2.z), PI * 0.5)
+	for r in _platform_rects():
+		if r.get("stairs", false):
+			continue
+		var rr: Rect2 = r.rect
+		_static_box(Vector3(rr.get_center().x, r.top - 2.0, rr.get_center().y), Vector3(rr.size.x, 4.0, rr.size.y), stone)
+	# Kerbs along the causeways (they stop small things rolling off).
+	for seg in [[Vector2(0.0, -19.5), false], [Vector2(0.0, -29.5), false], [Vector2(-4.25, C1.z), true], [Vector2(4.25, C1.z), true],
+			[Vector2(-4.25, C2.z), true], [Vector2(4.25, C2.z), true]]:
+		var p: Vector2 = seg[0]
+		for s in [-1.0, 1.0]:
+			var off := Vector3(0.0, 0.0, s * 1.475) if seg[1] else Vector3(s * 1.475, 0.0, 0.0)
+			var size := Vector3(4.0, 0.24, 0.25) if seg[1] else Vector3(0.25, 0.24, 4.0)
+			_static_box(Vector3(p.x, STONE_TOP + 0.04, p.y) + off, size, stone)
+	# Pillars on their plinths.
+	for p: Vector2 in PILLARS:
+		var base := Vector3(p.x, STONE_TOP, p.y)
+		_piece("plinth", base, 0.0, Vector3(PLINTH / 7.0, 1.0, PLINTH / 7.0))
+		_piece("pillar", base, 0.0)
+		_static_box(base + Vector3(0.0, 10.2, 0.0), Vector3(3.0, 20.4, 3.0), stone)
+		_static_box(base + Vector3(0.0, 0.7, 0.0), Vector3(4.2, 1.4, 4.2), stone)
+		_piece("arch_side", Vector3(signf(p.x) * 13.25, 10.0, p.y), 0.0)
+	# Arcades between the pillars (and from the south wall to the first pair), the great arch before the apse.
+	for x in [-9.0, 9.0]:
+		_piece("arcade", Vector3(x, 10.0, -21.0), PI * 0.5)
+		_piece("arcade", Vector3(x, 10.0, -31.0), PI * 0.5)
+		_piece("arcade", Vector3(x, 10.0, -10.25), PI * 0.5, Vector3(1.21, 1.0, 1.0))
+	_piece("arcade", Vector3(0.0, 10.0, -36.0), 0.0, Vector3(2.1, 1.25, 1.0))
+	# Side walls, far wall, the great door and its guardians.
+	for zc in [-11.0, -21.0, -31.0, -41.0, -51.0]:
+		var bay: String = "wall_bay" if zc > -45.0 and zc < -15.0 else "wall_plain"
+		_piece(bay, Vector3(-16.0, y0, zc), PI * 0.5)
+		_piece(bay, Vector3(16.0, y0, zc), -PI * 0.5)
+	for x in [-16.8, 16.8]:
+		_static_box(Vector3(x, 7.2, -30.0), Vector3(1.6, 21.6, 48.0), stone)
+	_piece("wall_plain", Vector3(0.0, y0, -54.0), 0.0)
+	for x in [-11.0, 11.0]:
+		_piece("wall_bay", Vector3(x, y0, -54.0), 0.0)
+	_static_box(Vector3(0.0, 7.2, -54.8), Vector3(32.0, 21.6, 1.6), stone)
+	_piece("great_door", Vector3(0.0, y0, -54.0), 0.0)
+	_static_box(Vector3(0.0, 4.0, -53.4), Vector3(14.0, 15.0, 2.0), stone)
+	for s in [-1.0, 1.0]:
+		_piece("statue", Vector3(s * 10.4, y0, -50.2), -s * 0.12)
+		_static_box(Vector3(s * 10.4, 4.5, -50.2), Vector3(6.4, 16.0, 5.0), stone)
+	# Ceiling.
+	for xc in [-12.0, -4.0, 4.0, 12.0]:
+		for zc in [-10.0, -18.0, -26.0, -34.0, -42.0, -50.0]:
+			_piece("ceiling_tile", Vector3(xc, CEILING, zc), 0.0, Vector3(0.8, 1.0, 0.8), false)
+	_static_box(Vector3(0.0, CEILING + 0.5, -30.0), Vector3(32.0, 1.0, 48.0), stone)
+	_static_box(Vector3(0.0, VAULT_FLOOR - 0.5, -30.0), Vector3(32.0, 1.0, 48.0), stone)
+	# A few fallen blocks in the gold.
+	for p in [Vector3(-12.8, -2.6, -18.5), Vector3(13.2, -2.4, -33.0), Vector3(-6.0, -2.9, -44.0)]:
+		_piece("rubble", p, _rng.randf() * TAU)
+
+
+## Platforms the gold stays under (and the layout puts piles on): rect in (x, z) and the top height.
+func _platform_rects() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	out.append({"rect": Rect2(-1.6, -37.5, 3.2, 20.0), "top": STONE_TOP})
+	out.append({"rect": Rect2(C1.x - 3.0, C1.z - 3.0, 6.0, 6.0), "top": STONE_TOP})
+	out.append({"rect": Rect2(C2.x - 3.0, C2.z - 3.0, 6.0, 6.0), "top": STONE_TOP})
+	for zc in [C1.z, C2.z]:
+		out.append({"rect": Rect2(-6.25, zc - 1.6, 12.5, 3.2), "top": STONE_TOP})
+	for p: Vector2 in PILLARS:
+		out.append({"rect": Rect2(p.x - PLINTH * 0.5, p.y - PLINTH * 0.5, PLINTH, PLINTH), "top": STONE_TOP})
+	out.append({"rect": Rect2(-6.0, -13.0, 12.0, 7.0), "top": 0.0, "stairs": true})
+	out.append({"rect": Rect2(-2.4, -17.6, 4.8, 4.6), "top": STONE_TOP, "stairs": true})
+	return out
+
+
+func _gold() -> void:
+	gold = GoldSea.new()
+	gold.name = "GoldSea"
+	add_child(gold)
+	gold.setup(VAULT.position, VAULT.size, _platform_rects())
+	var dd := DragonModel.data()
+	assert(DragonModel.v3(dd.root).is_equal_approx(DRAGON_POS), "dragon.json root != Level.DRAGON_POS")
+	gold.carve_nest(dd.nest, float(dd.sink))
+	gold.build_body(coin_heap)
+	var coin_rng := RandomNumberGenerator.new()
+	coin_rng.seed = 99
+	gold.scatter(coin_rng, TreasureFactory.coin_mesh(), MatLib.get_mat("gold_bright"), 9.0)
+	_clutter()
+
+
+## Centuries of plunder half-sunk in the gold (decor, no collision): shields, helmets, urns, candelabra, open
+## chests, swords driven into the heap... One MultiMesh per kind. [piece, count, sink min/max (m), tilt (rad),
+## scale min/max, where: 0 anywhere, 1 by the walls, 2 on the mountain].
+const CLUTTER := [
+	["shield", 16, 0.02, 0.2, 0.7, 0.9, 1.25, 0],
+	["helmet", 12, 0.02, 0.08, 0.9, 0.9, 1.1, 0],
+	["plate", 18, 0.0, 0.03, 0.5, 0.8, 1.2, 0],
+	["candelabra", 9, 0.05, 0.25, 0.45, 0.9, 1.3, 1],
+	["urn", 10, 0.1, 0.35, 0.35, 0.8, 1.5, 1],
+	["coin_stacks", 22, 0.0, 0.02, 0.12, 0.9, 1.2, 0],
+	["chest_open", 6, 0.12, 0.28, 0.15, 0.9, 1.2, 1],
+	["sword_stuck", 10, 0.0, 0.1, 0.3, 0.9, 1.35, 2],
+	["axe", 9, 0.0, 0.03, 0.2, 0.9, 1.2, 0],
+	["goblet_tipped", 14, 0.0, 0.02, 0.15, 0.9, 1.3, 0],
+	["gem_cluster", 16, 0.0, 0.02, 0.2, 0.9, 1.4, 2],
+	["jar_spill", 9, 0.02, 0.06, 0.1, 0.9, 1.3, 0],
+	["statuette", 5, 0.04, 0.15, 0.25, 1.0, 1.6, 1],
+	["harp", 4, 0.03, 0.08, 1.3, 1.0, 1.4, 1],
+]
+
+
+func _clutter() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	var placed: Array[Vector3] = []
+	for c: Array in CLUTTER:
+		var xfs: Array[Transform3D] = []
+		var tries := 0
+		while xfs.size() < int(c[1]) and tries < 400:
+			tries += 1
+			var p := _clutter_spot(rng, int(c[7]))
+			if p.x > 1e8:
+				continue
+			var crowded := false
+			for q in placed:
+				if Vector2(q.x - p.x, q.z - p.z).length() < 1.1:
+					crowded = true
+					break
+			if crowded:
+				continue
+			placed.append(p)
+			var sc := rng.randf_range(c[5], c[6])
+			var n := gold.normal(p.x, p.z)
+			var b := GoldSea._basis_on(n, rng.randf() * TAU)
+			var t: float = c[4]
+			b = b * Basis(Vector3.RIGHT, rng.randf_range(-t, t)) * Basis(Vector3.FORWARD, rng.randf_range(-t, t) * 0.6)
+			var y := gold.height(p.x, p.z) - rng.randf_range(c[2], c[3]) * sc
+			xfs.append(Transform3D(b.scaled(Vector3(sc, sc, sc)), Vector3(p.x, y, p.z)))
+		if xfs.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = Kit.mesh("props", c[0])
+		mm.instance_count = xfs.size()
+		for k in xfs.size():
+			mm.set_instance_transform(k, xfs[k])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Clutter_" + String(c[0])
+		mmi.multimesh = mm
+		add_child(mmi)
+
+
+## A random spot on the gold for clutter (x > 1e8 if this try failed): off the stone, off the dragon.
+func _clutter_spot(rng: RandomNumberGenerator, where: int) -> Vector3:
+	var x := rng.randf_range(VAULT.position.x + 0.8, VAULT.end.x - 0.8)
+	var z := rng.randf_range(VAULT.position.y + 0.8, -15.0)
+	match where:
+		1:
+			x = signf(x if absf(x) > 0.1 else 1.0) * rng.randf_range(9.0, 15.0)
+			if rng.randf() < 0.3:
+				x = rng.randf_range(-14.0, 14.0)
+				z = rng.randf_range(-53.0, -48.5)
+		2:
+			var a := rng.randf() * TAU
+			var r := rng.randf_range(5.0, 12.0)
+			x = DRAGON_POS.x + cos(a) * r
+			z = DRAGON_POS.z + sin(a) * r
+	var pd := gold.platform_distance(x, z)
+	if pd.x < 0.6 or not gold.contains(x, z):
+		return Vector3(1e9, 0, 0)
+	var p := Vector3(x, gold.height(x, z), z)
+	if DragonModel.local_blocks(p - DRAGON_POS, 0.9):
+		return Vector3(1e9, 0, 0)
+	return p
+
+
+## Balustrades are built to dwarf height: the rail at chest height, so the dwarf sees over it.
+const BALUSTRADE_H := 0.72
+
+
+func _balustrade_run(a: Vector3, b: Vector3) -> void:
+	var d := b - a
+	var length := d.length()
+	var n := maxi(1, int(round(length / 2.0)))
+	var basis := Basis(Vector3.UP, atan2(d.x, d.z) + PI * 0.5)
+	for i in n:
+		var t := (i + 0.5) / n
+		add_child(Kit.instance("arch", "balustrade", Transform3D(basis * Basis.from_scale(Vector3(length / n / 2.0, BALUSTRADE_H, 1.0)), a + d * t)))
+	for p in [a, b]:
+		add_child(Kit.instance("arch", "baluster_post", Transform3D(basis * Basis.from_scale(Vector3(1.0, BALUSTRADE_H, 1.0)), p)))
 	var body := StaticBody3D.new()
 	body.collision_layer = Layers.WORLD
 	body.set_meta(&"surface", stone)
-	body.position = base
 	add_child(body)
 	var cs := CollisionShape3D.new()
-	var cyl := CylinderShape3D.new()
-	cyl.radius = r
-	cyl.height = h
-	cs.shape = cyl
-	cs.position.y = h * 0.5
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(length + 0.5, 1.1 * BALUSTRADE_H, 0.45)
+	cs.shape = bs
+	cs.transform = Transform3D(basis, (a + b) * 0.5 + Vector3(0.0, 0.55 * BALUSTRADE_H, 0.0))
 	body.add_child(cs)
-	var prof := PackedVector2Array([Vector2(0, 0), Vector2(r + 0.22, 0), Vector2(r + 0.22, 0.3), Vector2(r + 0.08, 0.36),
-		Vector2(r, 0.5), Vector2(r, h - 0.6), Vector2(r + 0.1, h - 0.45), Vector2(r + 0.25, h - 0.3), Vector2(r + 0.25, h), Vector2(0, h)])
+
+
+## A sloped box whose top surface runs from `top` to `bottom` (centre line), `width` wide and `thick` thick.
+func _ramp(top: Vector3, bottom: Vector3, width: float, thick := 0.4) -> void:
+	var d := bottom - top
+	var along := d.normalized()
+	var x := Vector3(-along.z, 0.0, along.x).normalized()
+	var n := along.cross(x)
+	if n.y < 0.0:
+		n = -n
+		x = -x
+	var basis := Basis(x, n, x.cross(n))
+	var body := StaticBody3D.new()
+	body.collision_layer = Layers.WORLD
+	body.set_meta(&"surface", stone)
+	add_child(body)
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(width, thick, d.length() + 0.2)
+	cs.shape = bs
+	cs.transform = Transform3D(basis, (top + bottom) * 0.5 - n * thick * 0.5)
+	body.add_child(cs)
+
+
+func _piece(piece: String, pos: Vector3, yaw: float, scl := Vector3.ONE, shadow := true) -> MeshInstance3D:
+	var mi := Kit.instance("arch", piece, Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(scl), pos), shadow)
+	add_child(mi)
+	return mi
+
+
+# --- dungeon walls and floors (procedural blocks) ------------------------------------------------------------
+
+func _flagstones(r: Rect2, tile: float) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nx := int(ceil(r.size.x / tile))
+	var nz := int(ceil(r.size.y / tile))
+	var tx := r.size.x / nx
+	var tz := r.size.y / nz
+	for i in nx:
+		for j in nz:
+			var x0 := r.position.x + i * tx + 0.015
+			var z0 := r.position.y + j * tz + 0.015
+			var k := _rng.randf_range(0.82, 1.1)
+			var col := Color(k, k * _rng.randf_range(0.97, 1.02), k)
+			var y := _rng.randf_range(-0.012, 0.0)
+			_box_faces(st, Vector3(x0, y - 0.05, z0), Vector3(x0 + tx - 0.03, y, z0 + tz - 0.03), col, true)
+	_box_faces(st, Vector3(r.position.x, -0.06, r.position.y), Vector3(r.end.x, -0.035, r.end.y), Color(0.35, 0.33, 0.31), true)
 	var m := MeshInstance3D.new()
-	m.mesh = MeshKit.lathe(prof, 8, false)
-	m.material_override = _plain(Color(0.55, 0.5, 0.45), 0.9)
-	body.add_child(m)
+	m.mesh = st.commit()
+	m.material_override = MatLib.get_mat("stone_floor")
+	add_child(m)
 
 
-## A smooth heap (coins or straw) with exact trimesh collision. Returns its body.
-func _mound(c: Vector3, radius: float, height: float, surface: SurfaceMaterial, tint: Color) -> StaticBody3D:
+## Wall along X at z, from x0 to x1; `side` = which side of z the room is NOT on (+1: wall face looks to -z).
+func _wall_x(x0: float, x1: float, z: float, h: float, side: float) -> void:
+	if x1 - x0 < 0.01:
+		return
+	_static_box(Vector3((x0 + x1) * 0.5, h * 0.5, z + side * WALL_T * 0.5), Vector3(x1 - x0, h, WALL_T), stone)
+	_blocks(Vector3(x0, 0.0, z), Vector3(1, 0, 0), x1 - x0, h, Vector3(0, 0, -side))
+
+
+func _wall_z(z0: float, z1: float, x: float, h: float, side: float) -> void:
+	_static_box(Vector3(x + side * WALL_T * 0.5, h * 0.5, (z0 + z1) * 0.5), Vector3(WALL_T, h, z1 - z0), stone)
+	_blocks(Vector3(x, 0.0, z0), Vector3(0, 0, 1), z1 - z0, h, Vector3(-side, 0, 0))
+
+
+func _lintel_x(x0: float, x1: float, z: float, y0: float, y1: float, side: float) -> void:
+	_static_box(Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, z + side * WALL_T * 0.5), Vector3(x1 - x0, y1 - y0, WALL_T), stone)
+	_deco_box(Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, z + side * WALL_T * 0.5), Vector3(x1 - x0, y1 - y0, WALL_T), MatLib.get_mat("stone_trim"))
+
+
+## Staggered stone blocks on the inner face of a wall (visual only).
+func _blocks(origin: Vector3, along: Vector3, length: float, height: float, inward: Vector3) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var row_h := 0.46
+	var rows := int(ceil(height / row_h))
+	for r in rows:
+		var y0 := r * row_h
+		var y1 := minf(height, y0 + row_h)
+		var x := -(_rng.randf_range(0.0, 0.5) if r % 2 == 1 else 0.0)
+		while x < length:
+			var w := _rng.randf_range(0.55, 1.0)
+			var a := maxf(x, 0.0)
+			var b := minf(x + w, length)
+			if b - a > 0.05:
+				var k := _rng.randf_range(0.8, 1.1)
+				var col := Color(k, k, k)
+				var depth := _rng.randf_range(0.03, 0.07)
+				var p0 := origin + along * (a + 0.012) + Vector3(0, y0 + 0.012, 0)
+				var p1 := origin + along * (b - 0.012) + Vector3(0, y1 - 0.012, 0) + inward * depth
+				_box_faces(st, _vmin(p0, p1), _vmax(p0, p1), col, false)
+			x += w
+	var m := MeshInstance3D.new()
+	m.mesh = st.commit()
+	m.material_override = MatLib.get_mat("stone_warm")
+	add_child(m)
+
+
+## A smooth heap (straw, or coins on a platform) with exact trimesh collision. Returns its body.
+func _mound(c: Vector3, radius: float, height: float, surface: SurfaceMaterial, mat: Material) -> StaticBody3D:
 	var prof := PackedVector2Array()
 	var steps := 10
 	for i in steps + 1:
@@ -429,7 +640,7 @@ func _mound(c: Vector3, radius: float, height: float, surface: SurfaceMaterial, 
 	add_child(body)
 	var m := MeshInstance3D.new()
 	m.mesh = mesh
-	m.material_override = TreasureFactory.material_for(surface, tint)
+	m.material_override = mat
 	body.add_child(m)
 	var cs := CollisionShape3D.new()
 	cs.shape = mesh.create_trimesh_shape()
@@ -445,7 +656,7 @@ static func mound_height(radius: float, height: float, dist: float) -> float:
 	return height * pow(1.0 - u * u, 1.6) - 0.02
 
 
-## Decorative (static, MultiMesh) coins lying on a heap: they read as a mountain of coins at the cost of one draw.
+## Decorative (static, MultiMesh) coins lying on a heap.
 func _scatter_coins(c: Vector3, radius: float, height: float, count: int) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -455,19 +666,18 @@ func _scatter_coins(c: Vector3, radius: float, height: float, count: int) -> voi
 		var a := _rng.randf() * TAU
 		var d := sqrt(_rng.randf()) * radius * 0.97
 		var y := mound_height(radius, height, d)
-		# Tilt each coin along the slope, plus some randomness.
 		var slope := atan(height * 3.2 * d / (radius * radius) * pow(maxf(0.0, 1.0 - d * d / (radius * radius)), 0.6))
 		var b := Basis(Vector3.UP, _rng.randf() * TAU) * Basis(Vector3.RIGHT, slope * 0.8 + _rng.randf_range(-0.25, 0.25))
 		mm.set_instance_transform(i, Transform3D(b, c + Vector3(cos(a) * d, y + 0.004, sin(a) * d)))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
-	mmi.material_override = TreasureFactory.material_for(load("res://data/materials/gold.tres"))
+	mmi.material_override = MatLib.get_mat("gold_bright")
 	add_child(mmi)
 
 
-## Extra coin heaps used by the layout (decor + its MultiMesh coins).
+## A coin heap on a stone platform (decor + collision + its MultiMesh coins). Used by the layout.
 func coin_mound(c: Vector3, radius: float, height: float) -> StaticBody3D:
-	var b := _mound(c, radius, height, coin_heap, Color(1, 1, 1))
+	var b := _mound(c, radius, height, coin_heap, MatLib.get_mat("gold_coins"))
 	_scatter_coins(c, radius, height, int(radius * radius * 90.0))
 	return b
 
@@ -475,34 +685,102 @@ func coin_mound(c: Vector3, radius: float, height: float) -> StaticBody3D:
 # --- lights --------------------------------------------------------------------------------------------------
 
 func _lights() -> void:
-	# Dungeon: two warm torches.
+	# Dungeon: two warm torches; one in the corridor.
 	_torch(Vector3(-3.7, 2.0, 0.6), Vector3(1, 0, 0), 1.5, true)
 	_torch(Vector3(3.7, 2.0, 5.2), Vector3(-1, 0, 0), 1.3, true)
 	_torch(Vector3(0.83, 1.8, -3.5), Vector3(-1, 0, 0), 0.8, false)
-	# Lair: torches on the walls, warmer and sparser toward the dragon.
-	_torch(Vector3(-2.4, 2.4, -6.32), Vector3(0, 0, -1), 1.6, true)
-	_torch(Vector3(2.4, 2.4, -6.32), Vector3(0, 0, -1), 1.6, false)
-	_torch(Vector3(-9.2, 2.6, -13.5), Vector3(1, 0, 0), 1.8, true)
-	_torch(Vector3(9.2, 2.6, -12.0), Vector3(-1, 0, 0), 1.8, true)
-	_torch(Vector3(-9.2, 2.6, -22.5), Vector3(1, 0, 0), 1.4, false)
-	# The gold of the hoard bounces warm light around the sleeping dragon.
-	var glow := OmniLight3D.new()
-	glow.light_color = Color(1.0, 0.72, 0.38)
-	glow.light_energy = 1.5
-	glow.omni_range = 9.0
-	glow.omni_attenuation = 0.9
-	glow.position = HOARD_CENTER + Vector3(-1.0, 2.8, 2.6)
-	add_child(glow)
-	# A cold shaft of light from a crack in the ceiling over the dragon (calm vs. danger).
+	# Vault: braziers on the landing and the platforms.
+	_brazier(Vector3(-5.2, 0.0, -12.3), 3.0, true)
+	_brazier(Vector3(5.2, 0.0, -12.3), 3.0, false)
+	_brazier(Vector3(-2.55, STONE_TOP, C1.z - 2.55), 3.4, true)
+	_brazier(Vector3(2.55, STONE_TOP, C1.z - 2.55), 3.4, false)
+	_brazier(Vector3(-2.55, STONE_TOP, C2.z + 2.55), 3.6, true)
+	_brazier(Vector3(2.55, STONE_TOP, C2.z + 2.55), 3.6, true)
+	# Hanging lanterns over the nave and the aisles.
+	for p in [Vector2(-4.5, -16.0), Vector2(4.5, -21.0), Vector2(-4.5, -29.0), Vector2(4.5, -37.0), Vector2(-12.8, -21.0),
+			Vector2(12.8, -21.0), Vector2(-12.8, -31.0), Vector2(12.8, -31.0), Vector2(-13.0, -45.0), Vector2(13.0, -45.0)]:
+		_lamp(Vector3(p.x, CEILING, p.y))
+	# The gold itself glows: broad, soft, shadowless warm fills just above it.
+	for p in [Vector2(-5.0, -20.0), Vector2(5.0, -20.0), Vector2(-5.5, -31.0), Vector2(5.5, -31.0), Vector2(-12.0, -26.0),
+			Vector2(12.0, -26.0), Vector2(-12.0, -42.0), Vector2(12.0, -42.0), Vector2(0.0, -49.0)]:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.68, 0.32)
+		l.light_energy = 1.1
+		l.light_indirect_energy = 0.0
+		l.light_volumetric_fog_energy = 0.15
+		l.omni_range = 12.0
+		l.omni_attenuation = 1.2
+		l.light_specular = 0.35
+		l.position = Vector3(p.x, gold.height(p.x, p.y) + 3.2, p.y)
+		add_child(l)
+	# A cold shaft of light from a crack in the ceiling, falling on the sleeping dragon.
+	var top := Vector3(-3.0, CEILING - 0.3, -40.0)
+	var target := DRAGON_POS + DragonModel.v3(DragonModel.data().head) + Vector3(0.0, -0.5, -1.0)
 	var shaft := SpotLight3D.new()
-	shaft.light_color = Color(0.6, 0.7, 0.95)
-	shaft.light_energy = 3.0
-	shaft.spot_range = 9.0
-	shaft.spot_angle = 24.0
+	shaft.light_color = Color(0.86, 0.9, 1.0)
+	shaft.light_energy = 6.0
+	shaft.light_volumetric_fog_energy = 3.0
+	shaft.spot_range = 30.0
+	shaft.spot_angle = 11.0
+	shaft.spot_attenuation = 0.6
 	shaft.shadow_enabled = true
-	shaft.position = HOARD_CENTER + Vector3(-0.8, 6.4, 0.8)
-	shaft.rotation = Vector3(-PI * 0.5, 0.0, 0.0)
 	add_child(shaft)
+	shaft.look_at_from_position(top, target, Vector3.FORWARD)
+	Fx.shaft(self, top, top + (target - top) * 1.05, 0.6, 3.6, Color(0.78, 0.84, 1.0), 0.05)
+	Fx.dust(self, AABB(Vector3(-6.0, -1.0, -46.0), Vector3(8.0, 17.0, 8.0)), 260)
+	# Reflections inside the vault come from a probe of the hall itself (gold reflects firelit stone and gold).
+	var probe := ReflectionProbe.new()
+	probe.position = Vector3(0.0, 4.0, -28.0)
+	probe.size = Vector3(32.0, 22.0, 48.0)
+	probe.origin_offset = Vector3(0.0, -3.0, 6.0)
+	probe.box_projection = true
+	probe.interior = true
+	probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+	probe.ambient_color = Color(0.3, 0.22, 0.15)
+	probe.ambient_color_energy = 0.5
+	add_child(probe)
+
+
+func _brazier(p: Vector3, energy: float, shadow: bool) -> void:
+	add_child(Kit.instance("arch", "brazier", Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), p)))
+	var body := StaticBody3D.new()
+	body.collision_layer = Layers.WORLD
+	body.set_meta(&"surface", load("res://data/materials/iron.tres"))
+	body.position = p
+	add_child(body)
+	var cs := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = 0.5
+	cyl.height = 1.3
+	cs.shape = cyl
+	cs.position.y = 0.65
+	body.add_child(cs)
+	Fx.fire(self, p + Vector3(0.0, 1.32, 0.0), 0.55)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.6, 0.3)
+	l.light_energy = energy
+	l.light_volumetric_fog_energy = 1.5
+	l.omni_range = 11.0
+	l.omni_attenuation = 1.2
+	l.shadow_enabled = shadow
+	l.shadow_blur = 1.5
+	l.position = p + Vector3(0.0, 1.9, 0.0)
+	l.set_meta(&"base", energy)
+	add_child(l)
+	torches.append(l)
+
+
+func _lamp(top: Vector3) -> void:
+	add_child(Kit.instance("arch", "lamp", Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), top), false))
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.72, 0.42)
+	l.light_energy = 1.6
+	l.light_volumetric_fog_energy = 0.8
+	l.omni_range = 15.0
+	l.omni_attenuation = 1.1
+	l.position = top + Vector3(0.0, -6.85, 0.0)
+	add_child(l)
 
 
 func _torch(p: Vector3, out: Vector3, energy: float, shadow: bool) -> void:
@@ -520,25 +798,9 @@ func _torch(p: Vector3, out: Vector3, energy: float, shadow: bool) -> void:
 	bracket.rotation = Vector3(out.z * -0.5, 0.0, out.x * 0.5)
 	bracket.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # it sits right next to its own light
 	holder.add_child(bracket)
-	var flame := MeshInstance3D.new()
-	var fm := SphereMesh.new()
-	fm.radius = 0.07
-	fm.height = 0.18
-	fm.radial_segments = 10
-	fm.rings = 5
-	flame.mesh = fm
-	var fmat := StandardMaterial3D.new()
-	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fmat.albedo_color = Color(1.0, 0.62, 0.22)
-	fmat.emission_enabled = true
-	fmat.emission = Color(1.0, 0.55, 0.18)
-	fmat.emission_energy_multiplier = 2.5
-	flame.material_override = fmat
-	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	flame.position = out * 0.1 + Vector3(0, 0.22, 0)
-	holder.add_child(flame)
+	Fx.fire(holder, out * 0.1 + Vector3(0, 0.2, 0), 0.18)
 	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.66, 0.36)
+	l.light_color = Color(1.0, 0.62, 0.32)
 	l.light_energy = energy
 	l.omni_range = 7.0
 	l.omni_attenuation = 1.3
@@ -552,27 +814,48 @@ func _torch(p: Vector3, out: Vector3, energy: float, shadow: bool) -> void:
 
 # --- helpers -------------------------------------------------------------------------------------------------
 
-func _static_box(center: Vector3, size: Vector3, surface: SurfaceMaterial) -> StaticBody3D:
+## A static box. With `hole` (x, y of the wall's face, world units), the part of the box inside that rectangle and
+## above its bottom is left open: the box is split around it (the wall pieces beside and under the landing).
+func _static_box(center: Vector3, size: Vector3, surface: SurfaceMaterial, hole := Rect2()) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.collision_layer = Layers.WORLD
 	body.set_meta(&"surface", surface)
 	body.position = center
-	var cs := CollisionShape3D.new()
-	var b := BoxShape3D.new()
-	b.size = size
-	cs.shape = b
-	body.add_child(cs)
 	add_child(body)
+	if hole.size == Vector2.ZERO:
+		var cs := CollisionShape3D.new()
+		var b := BoxShape3D.new()
+		b.size = size
+		cs.shape = b
+		body.add_child(cs)
+		return body
+	var x0 := center.x - size.x * 0.5
+	var x1 := center.x + size.x * 0.5
+	var y0 := center.y - size.y * 0.5
+	var y1 := center.y + size.y * 0.5
+	for seg in [[x0, hole.position.x, y1], [hole.end.x, x1, y1], [hole.position.x, hole.end.x, hole.position.y]]:
+		var a: float = seg[0]
+		var bx: float = seg[1]
+		var top: float = seg[2]
+		if bx - a < 0.01 or top - y0 < 0.01:
+			continue
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(bx - a, top - y0, size.z)
+		cs.shape = bs
+		cs.position = Vector3((a + bx) * 0.5 - center.x, (top + y0) * 0.5 - center.y, 0.0)
+		body.add_child(cs)
 	return body
 
 
-func _add_box(body: StaticBody3D, center: Vector3, size: Vector3, mat: Material) -> void:
-	var cs := CollisionShape3D.new()
-	var b := BoxShape3D.new()
-	b.size = size
-	cs.shape = b
-	cs.position = center
-	body.add_child(cs)
+func _add_box(body: StaticBody3D, center: Vector3, size: Vector3, mat: Material, collide := true) -> void:
+	if collide:
+		var cs := CollisionShape3D.new()
+		var b := BoxShape3D.new()
+		b.size = size
+		cs.shape = b
+		cs.position = center
+		body.add_child(cs)
 	var m := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = size
@@ -582,28 +865,14 @@ func _add_box(body: StaticBody3D, center: Vector3, size: Vector3, mat: Material)
 	body.add_child(m)
 
 
-func _deco_box(center: Vector3, size: Vector3, col: Color) -> void:
+func _deco_box(center: Vector3, size: Vector3, mat: Material) -> void:
 	var m := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = size
 	m.mesh = bm
-	m.material_override = _plain(col, 0.92)
+	m.material_override = mat
 	m.position = center
 	add_child(m)
-
-
-func _plain(c: Color, rough: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = c
-	m.roughness = rough
-	return m
-
-
-func _vc_mat(rough: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.roughness = rough
-	return m
 
 
 static func _vmin(a: Vector3, b: Vector3) -> Vector3:
@@ -628,7 +897,6 @@ static func _box_faces(st: SurfaceTool, a: Vector3, b: Vector3, col: Color, top_
 	for f in faces:
 		var n: Vector3 = f[4]
 		var q := [f[0], f[1], f[2], f[3]]
-		# Make the winding clockwise as seen from outside (Godot's front faces).
 		var cr: Vector3 = (q[1] - q[0]).cross(q[2] - q[0])
 		if cr.dot(n) > 0.0:
 			q.reverse()

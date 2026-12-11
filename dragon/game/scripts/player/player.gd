@@ -10,6 +10,8 @@ const EYE_STAND := 1.12
 const EYE_CROUCH := 0.68
 ## Most force the dwarf's body can push a treasure with by walking into it (N).
 const PUSH_FORCE := 140.0
+## Highest ledge the dwarf steps onto by walking into it (stone kerbs, the causeways from the gold, stairs).
+const STEP_HEIGHT := 0.55
 
 @export var walk_speed := 2.4
 @export var crouch_speed := 1.15
@@ -31,6 +33,8 @@ var _step_dist := 0.0
 var _bob_phase := 0.0
 var _capsule: CapsuleShape3D
 var _default_floor: SurfaceMaterial
+## Height of the last step-up not yet caught up by the view (the camera eases over it instead of jumping).
+var step_offset := 0.0
 
 
 func _ready() -> void:
@@ -70,8 +74,49 @@ func _physics_process(dt: float) -> void:
 		velocity.y -= 9.8 * dt
 	var pre_v := velocity
 	move_and_slide()
+	if dir.length() > 0.1 and is_on_floor() and is_on_wall():
+		_try_step(Vector3(pre_v.x, 0.0, pre_v.z) * dt)
+	step_offset = move_toward(step_offset, 0.0, dt * 2.2)
 	_push_bodies(pre_v, dt)
 	_footsteps(dt)
+
+
+## Walked into a low ledge of the level: if there is room above it and floor on top, step up onto it. Probes a
+## body-radius ahead so the feet land on the ledge, not on its edge.
+func _try_step(motion: Vector3) -> void:
+	if motion.length() < 0.001:
+		return
+	var fwd := motion.normalized() * maxf(motion.length(), RADIUS + 0.08)
+	var xf := global_transform
+	if test_move(xf, Vector3.UP * STEP_HEIGHT):
+		return
+	var raised := xf
+	raised.origin += Vector3.UP * STEP_HEIGHT
+	if test_move(raised, fwd):
+		return
+	var probe := raised.origin + fwd
+	var q := PhysicsRayQueryParameters3D.create(probe + Vector3.UP * 0.05, probe + Vector3.DOWN * (STEP_HEIGHT + 0.05), Layers.WORLD)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or (hit.normal as Vector3).y < cos(floor_max_angle) or not (hit.collider is StaticBody3D):
+		return
+	var rise: float = (hit.position as Vector3).y - xf.origin.y
+	if rise < 0.03 or rise > STEP_HEIGHT:
+		return
+	var dest := Vector3(probe.x, (hit.position as Vector3).y + 0.01, probe.z)
+	if not _fits(dest):
+		return
+	global_position = dest
+	step_offset -= rise
+
+
+## True if the body's capsule fits at `pos` without touching the level or the dragon.
+func _fits(pos: Vector3) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _capsule
+	q.transform = Transform3D(Basis.IDENTITY, pos + collision.position + Vector3.UP * 0.02)
+	q.collision_mask = Layers.WORLD | Layers.DRAGON
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 
 func _set_crouch(on: bool) -> void:

@@ -19,6 +19,8 @@ func _ready() -> void:
 
 
 func _run() -> void:
+	if test == "fall":
+		_watch_falls()
 	while Run.phase != Run.Phase.PLAYING:
 		await get_tree().physics_frame
 	await _wait(0.2)
@@ -191,15 +193,17 @@ func _t_settle() -> void:
 		if not b.sleeping:
 			awake += 1
 		maxv = maxf(maxv, b.linear_velocity.length())
-		if b.global_position.y < -0.2 or absf(b.global_position.x) > 10.0:
+		var gp := b.global_position
+		if gp.y < _ground(gp) - 0.5 or absf(gp.x) > 16.0 or gp.z < -54.0 or gp.z > 8.0:
 			lost += 1
+			_notes.append("\n   lost %s at %s (ground %.2f)" % [(t as Treasure).data.id, gp.snapped(Vector3.ONE * 0.01), _ground(gp)])
 	# Pieces that moved far from where the layout put them = a pile that collapsed while settling.
 	var moved: Array[String] = []
 	for t in main.layout.spawned:
 		if is_instance_valid(t) and t.has_meta(&"spawn_pos"):
 			var d: float = t.global_position.distance_to(t.get_meta(&"spawn_pos"))
 			if d > 0.08:
-				moved.append("%s:%.2f" % [t.data.id, d])
+				moved.append("%s:%.2f@%s" % [t.data.id, d, (t.get_meta(&"spawn_pos") as Vector3).snapped(Vector3.ONE * 0.1)])
 	_note("moved_far", ",".join(moved) if not moved.is_empty() else "none")
 	_check(moved.size() <= 4, "piles hold their shape")
 	_note("treasures", get_tree().get_nodes_in_group(&"treasure").size())
@@ -468,6 +472,8 @@ func _t_pinned() -> void:
 		if p.name == &"chest_trap":
 			placement = p
 	var origin: Vector3 = placement.position
+	_note("trap_at", origin.snapped(Vector3.ONE * 0.1))
+	_note("head_dist", origin.distance_to((main.dragon as Dragon).head_position()))
 	var chest := _find("chest", origin)
 	var crown := _find("crown", origin)
 	_check(chest != null and crown != null and crown.global_position.distance_to(origin) < 0.4, "found the trap")
@@ -592,9 +598,9 @@ func _t_noise() -> void:
 		d.alert = 0.0
 		d.disturbance = 0.0
 		d.state = Dragon.State.DEEP_SLEEP
-		var dir := Vector3(-1.0, 0.0, 1.0).normalized()
-		var p := head + dir * float(r[2])
-		p.y = float(r[1]) + 0.05
+		# Along the causeway toward the entrance: always over stone.
+		var p := head + Vector3(0.0, 0.0, float(r[2]))
+		p.y = _ground(p) + float(r[1]) + 0.05
 		var sum := [0.0, 0.0]
 		var cb := func(_e, per: float, delta: float) -> void:
 			sum[0] += per
@@ -610,7 +616,8 @@ func _t_noise() -> void:
 	# A cascade: 12 coins dropped within ~1 s at 4 m vs one coin.
 	d.alert = 0.0
 	d.disturbance = 0.0
-	var base := head + Vector3(-1.0, 0.0, 1.0).normalized() * 4.0
+	var base := head + Vector3(0.0, 0.0, 4.0)
+	base.y = _ground(base)
 	var tot := [0.0]
 	var cb2 := func(_e, _p: float, delta: float) -> void: tot[0] += delta
 	d.heard.connect(cb2)
@@ -622,20 +629,31 @@ func _t_noise() -> void:
 	_note("final_state", Dragon.State.keys()[d.state])
 
 
-## Walking around the lair: on stone it is quiet; running through a coin heap is not.
+## Walking into the vault: across the landing, down the stairs and along the causeway on stone is quiet; crouching
+## closer stays quiet; wading into the gold is not.
 func _t_quiet() -> void:
 	var d: Dragon = main.dragon
 	_place(Vector3(0.0, 0.0, -7.5), Vector3(0.0, 1.0, -12.0))
 	await _wait(0.3)
-	await _walk_to(Vector3(-2.5, 0.0, -14.5), 8.0)
+	_check(await _walk_to(Vector3(0.0, 0.0, -12.4), 8.0), "crossed the landing")
+	_check(await _walk_to(Vector3(0.0, -2.4, -18.5), 10.0), "down the stairs")
+	_check(await _walk_to(Vector3(0.0, -2.4, -24.0), 10.0), "along the causeway")
+	_note("player_y_on_causeway", _player().global_position.y)
 	_note("alert_walk_stone", d.alert)
-	await _walk_to(Vector3(-4.6, 0.0, -17.5), 8.0, true)
+	_check(await _walk_to(Vector3(0.0, -2.4, -31.0), 14.0, true), "crouched to the far crossing")
 	_note("alert_crouch_closer", d.alert)
 	d.alert = 0.0
 	d.disturbance = 0.0
-	_place(Vector3(-5.6, 0.0, -21.0), Vector3(-8.0, 0.3, -23.0))
-	await _walk_to(Vector3(-8.2, 0.0, -23.4), 5.0)
+	_place(Vector3(-1.2, -2.4, -21.0), Vector3(-5.0, -2.0, -21.0))
+	await _wait(0.3)
+	await _walk_to(Vector3(-4.2, -2.4, -21.0), 6.0)
+	_note("player_on_gold", _player().global_position)
 	_note("alert_walk_on_coin_heap", d.alert)
+	_check(d.alert > 0.5, "the gold is loud")
+	# ...and back up onto the causeway (the step-up).
+	_check(await _walk_to(Vector3(0.0, -2.4, -21.0), 6.0), "climbed back onto the causeway")
+	_note("player_y_back", _player().global_position.y)
+	_check(_player().global_position.y > -2.45, "standing on the stone again")
 	_check(d.state != Dragon.State.AWAKE, "walking alone does not wake it at once")
 
 
@@ -679,8 +697,105 @@ func _trace(b: RigidBody3D) -> void:
 			b.global_position.distance_to(h.target_pos), h.strain, Hand.Mode.keys()[h.mode], _player().global_position])
 
 
+func _ground(p: Vector3) -> float:
+	return (main.level as Level).ground_height(p.x, p.z)
+
+
 func _sale_point() -> Vector3:
 	return Level.SALE_CENTER + Vector3(0.0, 0.25, 0.0)
+
+
+## The gold's collision matches GoldSea.height() (what everything is placed on).
+func _t_goldprobe() -> void:
+	var sea: GoldSea = (main.level as Level).gold
+	var space: PhysicsDirectSpaceState3D = (main as Node3D).get_world_3d().direct_space_state
+	var worst := 0.0
+	var worst_at := Vector3.ZERO
+	var misses := 0
+	for k in 4000:
+		var x := randf_range(-15.5, 15.5)
+		var z := randf_range(-53.5, -14.0)
+		if sea.platform_distance(x, z).x < 0.05:
+			continue
+		var q := PhysicsRayQueryParameters3D.create(Vector3(x, 10.0, z), Vector3(x, -10.0, z), Layers.WORLD)
+		q.exclude = []
+		var hits: Dictionary = space.intersect_ray(q)
+		if hits.is_empty() or hits.collider != sea:
+			misses += 1
+			continue
+		var d: float = sea.height(x, z) - (hits.position as Vector3).y
+		if absf(d) > absf(worst):
+			worst = d
+			worst_at = Vector3(x, sea.height(x, z), z)
+	_note("misses", misses)
+	_note("worst_height_minus_collision", worst)
+	_note("worst_at", worst_at)
+
+
+## Debug (test=fall): reports any treasure that ends up under the ground while the piles settle.
+func _watch_falls() -> void:
+	var last := {}
+	for f in 240:
+		await get_tree().physics_frame
+		for t in main.layout.spawned:
+			if not is_instance_valid(t):
+				continue
+			var gp: Vector3 = t.global_position
+			var g := _ground(gp)
+			if gp.y < g - 0.15 and not last.has(t):
+				last[t] = true
+				print("FALL f=%d %s at %s ground %.2f spawn %s v=%s" % [f, t.data.id, gp.snapped(Vector3.ONE * 0.01), g,
+					t.get_meta(&"spawn_pos"), t.linear_velocity.snapped(Vector3.ONE * 0.01)])
+
+
+func _t_fall() -> void:
+	await _wait(0.5)
+	var lay: LairLayout = main.layout
+	var sea: GoldSea = (main.level as Level).gold
+	var rows := []
+	var k := 0
+	for id in ["gem_ruby", "coin", "goblet"]:
+		for sleep in [false, true]:
+			for lying in [false, true]:
+				var p := Vector3(-8.0 + k * 0.5, 0.0, -29.5)
+				k += 1
+				p.y = sea.height(p.x, p.z)
+				var b := GoldSea._basis_on(sea.normal(p.x, p.z), 0.3)
+				if lying:
+					b = b * Basis(Vector3.RIGHT, PI * 0.5)
+				var t: Treasure = lay.call("_spawn_on", id, b, p)
+				if sleep:
+					t.sleeping = true
+				rows.append([id, sleep, lying, t, t.global_position.y, p.y])
+	await _wait(1.5)
+	for r in rows:
+		var t: Treasure = r[3]
+		_notes.append("\n   %s sleep=%s lying=%s: y0 %.3f ground %.3f -> %.3f" % [r[0], r[1], r[2], r[4], r[5], t.global_position.y])
+	var space: PhysicsDirectSpaceState3D = (main as Node3D).get_world_3d().direct_space_state
+	for p: Vector2 in [Vector2(-3.96, -37.5), Vector2(-3.9, -37.4), Vector2(-4.1, -37.6), Vector2(-8.85, -30.97), Vector2(-3.0, -37.5)]:
+		var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 5.0, p.y), Vector3(p.x, -10.0, p.y), Layers.WORLD)
+		var hits: Dictionary = space.intersect_ray(q)
+		_notes.append("\n   ray %s: height %.3f hit %s %s" % [p, sea.height(p.x, p.y), hits.get("position", "none"), hits.get("collider", "")])
+
+
+## Nobody touches anything: the settled hoard must stay silent (nothing still sliding or clinking).
+func _t_idle() -> void:
+	var d: Dragon = main.dragon
+	var heard := []
+	var cb := func(e: NoiseEvent, per: float, delta: float) -> void:
+		if per >= 0.01:
+			var src := ""
+			if e.source is Node3D:
+				var sid := String((e.source as Treasure).data.id) if e.source is Treasure else String((e.source as Node).name)
+				src = "%s@%s" % [sid, (e.source as Node3D).global_position.snapped(Vector3.ONE * 0.1)]
+			heard.append("%s %.2f +%.1f" % [src, per, delta])
+	d.heard.connect(cb)
+	await _wait(8.0)
+	d.heard.disconnect(cb)
+	for h in heard.slice(0, 12):
+		_notes.append("\n   heard " + h)
+	_note("alert", d.alert)
+	_check(d.alert < 1.0, "the hoard lies still")
 
 
 ## Waking the dragon loses the run; a restart reloads with money back to 0.
