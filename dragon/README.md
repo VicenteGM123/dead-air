@@ -4,11 +4,14 @@ Roguelike de físicas en primera persona. Eres un enano que entra a la guarida d
 **con las manos** (dos manos físicas independientes), los lleva cargando hasta la mazmorra y los vende. Si el dragón
 despierta, pierdes todo lo de la partida y vuelves a empezar.
 
-Godot 4.7, todo generado por código (mallas, sonidos y nivel), física Jolt. El juego está en inglés, español y chino
+Godot 4.7 con física Jolt. Los modelos (la gran sala enana, el dragón, los tesoros, los guanteletes y los objetos
+hundidos en el oro) salen de scripts de Python para Blender que exportan GLB; las texturas, también. Los sonidos se
+sintetizan al arrancar y cada partida reparte los tesoros con una semilla. El juego está en inglés, español y chino
 simplificado; esta documentación, en español.
 
-**Estado: prototipo de la fase 1** (las manos, la física, el ruido y el dragón). Sin tienda, mejoras, llave, menús ni
-assets finales todavía. Diseño técnico y decisiones en [`docs/DESIGN.md`](docs/DESIGN.md).
+**Estado: prototipo de la fase 1** (las manos, la física, el ruido y el dragón) **con el arte de la bóveda**: una sala
+enana colosal inundada de oro, con el dragón dormido sobre una montaña de monedas. Sin tienda, mejoras, llave ni menús
+todavía. Diseño técnico y decisiones en [`docs/DESIGN.md`](docs/DESIGN.md).
 
 ## Cómo jugar
 
@@ -16,7 +19,7 @@ assets finales todavía. Diseño técnico y decisiones en [`docs/DESIGN.md`](doc
 2. Abre `dragon/game/project.godot` y pulsa F5.
 3. Haz clic en la ventana para capturar el ratón. Esc la suelta (pausa).
 
-La primera vez Godot importa el proyecto (unos segundos). Al empezar cada partida la pantalla se queda en negro un
+La primera vez Godot importa el proyecto (unos segundos; los modelos ya vienen hechos en `game/assets/models/`). Al empezar cada partida la pantalla se queda en negro un
 segundo y medio mientras las pilas de tesoros se asientan.
 
 ## Controles
@@ -49,8 +52,9 @@ segundo y medio mientras las pilas de tesoros se asientan.
 
 ### El dragón
 
-No hay barra en pantalla: escúchalo y míralo. Dormido ronca. Inquieto, mueve la cola y resopla. Medio despierto,
-levanta la cabeza hacia el último ruido y gruñe. Si ruge, se acabó. Se calma solo si dejas de hacer ruido unos
+No hay barra en pantalla: escúchalo y míralo. Dormido ronca y le sale humo por la nariz al respirar. Inquieto, mueve
+la cola, resopla y se le enciende un brillo de brasas entre las escamas. Medio despierto, levanta la cabeza hacia el
+último ruido, entreabre los ojos y gruñe. Si ruge, se acabó. Se calma solo si dejas de hacer ruido unos
 segundos. Lo que más le molesta son los golpes seguidos (una pila que se derrumba), las cosas pesadas que caen, lo que
 se rompe, pisar montones de monedas y tocarlo. Su oído no cambia con lo que llevas ganado.
 
@@ -76,29 +80,66 @@ GODOT=/ruta/a/godot tools/run_tests.sh            # todas
 GODOT=/ruta/a/godot tools/run_tests.sh hold park  # algunas
 ```
 
-Capturas desde puntos fijos (necesita GPU o un driver por software; en Linux sin pantalla, `xvfb-run`):
+Capturas desde puntos fijos (necesita GPU o un driver por software; en Linux sin pantalla, `xvfb-run`). `only=`
+elige vistas (`vault_reveal`, `causeway`, `dragon_front`, `overview`… ver `tools/shots.gd`):
 
 ```sh
-godot --path . --resolution 1280x720 -- seed=1 shots=/ruta/absoluta/capturas
+godot --path . --resolution 1280x720 -- seed=1 shots=/ruta/absoluta/capturas only=vault_reveal,dragon_front
 ```
+
+## Arte (Blender por código)
+
+Todo el arte está en `dragon/blender/`, como scripts que se pueden leer y cambiar. Se ejecutan con Blender 4.2+ o con
+el módulo `bpy` de Python (probado con `bpy` 5.0):
+
+```sh
+cd dragon/blender
+blender --background --python build_arch.py     # o: python build_arch.py (con pip install bpy)
+```
+
+| Script | Escribe | Qué es |
+|---|---|---|
+| `gen_textures.py` | `game/assets/textures/*.png` | ruido, relieve y celdas para los shaders (piedra, oro, escamas); sin texto. Solo necesita Python y numpy |
+| `build_arch.py` | `game/assets/models/arch.glb` | piezas de la sala enana: columnas, arcos, muros con relieves, escaleras, braseros, estatuas de reyes, la gran puerta |
+| `build_dragon.py` | `game/assets/models/dragon.glb`, `dragon.json` | el dragón con su esqueleto (columna, cuello, cola, patas, alas) y pesos; el `.json` trae sus colisiones, ojos, fosas nasales y el lecho que deja en el oro |
+| `build_props.py` | `game/assets/models/props.glb` | guanteletes y antebrazos del enano, la forma visible de cada tesoro y los objetos hundidos en el oro |
+| `lib.py` | | utilidades comunes (construir mallas, materiales por nombre, exportar) |
+
+Los materiales de los GLB solo llevan un nombre: el juego los cambia por los suyos (`scripts/world/mat_lib.gd` y los
+shaders de `game/assets/shaders/`). Después de regenerar un GLB, Godot lo reimporta solo al abrir el proyecto (o con
+`godot --headless --path game --import`).
+
+Para mirar las piezas sueltas con la luz del juego:
+
+```sh
+cd dragon/game
+godot --path . res://tools/preview.tscn -- kit=arch out=/ruta/absoluta/vistas      # cada pieza de arch.glb
+godot --path . res://tools/preview.tscn -- hands=1 out=/ruta/absoluta/vistas       # las manos en primera persona
+```
+
+Al exportar el juego hay que incluir `*.json` en los filtros de recursos que no son de Godot (lo usa el dragón).
 
 ## Estructura
 
 ```
 dragon/
   docs/DESIGN.md        diseño técnico, decisiones tomadas y pendientes
+  blender/              scripts de Blender que hacen los modelos y las texturas
   game/
     project.godot
     main.tscn           arma la partida (scripts/main.gd)
+    assets/models/      GLB generados (sala, dragón, objetos) y dragon.json
+    assets/shaders/     piedra, mar de monedas, escamas, ojos, cuernos, alas, haz de luz, brasas
+    assets/textures/    texturas de ruido generadas
     scripts/core/       partida, bus de ruido, capas
     scripts/player/     cuerpo del enano y cámara
     scripts/hands/      manos, controlador de agarre, física del agarre
     scripts/props/      tesoros (datos, cuerpo rígido, mallas)
     scripts/dragon/     oído, estados, modelo y animación del dragón
-    scripts/world/      nivel, pilas de cada partida, cajón de venta
+    scripts/world/      nivel, mar de oro, pilas de cada partida, cajón de venta, materiales, efectos
     scripts/audio/      sonidos sintetizados provisionales
     scripts/ui/         interfaz mínima y panel de depuración
     data/               tesoros, materiales, manos y dragón (.tres, editables)
     i18n/strings.csv    textos en inglés, español y chino simplificado
-    tools/              bots de prueba y capturas
+    tools/              bots de prueba, capturas y visor de piezas
 ```

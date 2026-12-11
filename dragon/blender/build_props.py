@@ -633,20 +633,12 @@ def g_palm():
 
 def g_cuff():
     b = MeshBuilder('g_cuff')
-    # a flared cuff around the wrist, from the palm back toward -Y
-    prof = [(0.043, 0.0), (0.046, 0.004), (0.047, 0.03), (0.055, 0.062), (0.058, 0.07), (0.052, 0.07),
-            (0.044, 0.04), (0.038, 0.004), (0.038, 0.0)]
-    xf = tr(0, -0.045, 0) @ rot_x(math.pi / 2) @ scale(1.0, 0.7, 1.0)
+    # a snug leather wrist band behind the palm (toward -Y); the forearm's bracer slides into it
+    prof = [(0.043, 0.0), (0.047, 0.006), (0.048, 0.036), (0.045, 0.042), (0.039, 0.042), (0.038, 0.004),
+            (0.038, 0.0)]
+    xf = tr(0, -0.04, 0) @ rot_x(math.pi / 2) @ scale(1.0, 0.72, 1.0)
     b.lathe(prof, 20, 'leather', xf=xf)
-    b.lathe([(0.0475, 0.008), (0.05, 0.01), (0.05, 0.02), (0.0475, 0.022)], 20, GOLD2, xf=xf)
-    b.lathe([(0.0585, 0.06), (0.061, 0.063), (0.061, 0.069), (0.058, 0.071)], 20, GOLD2, xf=xf)
-    # steel plates on the back of the cuff
-    for k in range(3):
-        a = -0.5 + 0.5 * k
-        n = Vector((math.sin(a), 0, math.cos(a) * 0.7))
-        p = Vector((0, -0.08, 0)) + Vector((math.sin(a) * 0.05, 0, math.cos(a) * 0.036))
-        xf2 = tr(*p) @ Vector((0, 0, 1)).rotation_difference(n.normalized()).to_matrix().to_4x4()
-        b.box((0, 0, 0), (0.026, 0.05, 0.006), 'steel', bevel=0.002, xf=xf2)
+    b.lathe([(0.0475, 0.012), (0.0505, 0.015), (0.0505, 0.027), (0.0475, 0.03)], 20, GOLD2, xf=xf)
     return b.build(smooth_angle=45)
 
 
@@ -670,9 +662,47 @@ def g_thumb():
     return b.build(smooth_angle=45)
 
 
+ARM_XF = rot_x(math.pi / 2) @ scale(1.0, 0.8, 1.0)   # lathe +Z -> -Y (toward the shoulder), lathe +Y -> up
+
+
+def g_bracer():
+    """Forearm guard, wrist at the origin, 20 cm toward -Y (the game aims -Y at the shoulder): padded leather
+    under a steel vambrace with gilded bands."""
+    b = MeshBuilder('g_bracer')
+    b.lathe([(0.0, 0.0), (0.035, 0.0), (0.039, 0.02), (0.045, 0.11), (0.049, 0.2), (0.0, 0.2)], 20, 'leather',
+            xf=ARM_XF)
+    for k in range(5):
+        a = (k - 2) * 0.42
+        for z0, z1 in ((0.04, 0.115), (0.12, 0.185)):
+            zm = (z0 + z1) / 2
+            r = 0.041 + 0.04 * zm + 0.003
+            xf = ARM_XF @ tr(math.sin(a) * r, math.cos(a) * r, zm) @ rot_z(-a)
+            b.box((0, 0, 0), (0.026, 0.006, z1 - z0), 'steel', bevel=0.002, xf=xf)
+    for z in (0.028, 0.192):
+        r = 0.041 + 0.04 * z + 0.006
+        b.lathe([(r - 0.004, z - 0.008), (r, z - 0.006), (r, z + 0.006), (r - 0.004, z + 0.008)], 20, GOLD2, xf=ARM_XF)
+    # a rune lozenge on top
+    b.prism([(0, -0.014), (0.01, 0), (0, 0.014), (-0.01, 0)], 0.0, 0.004, GOLD2, bevel=0.001,
+            xf=ARM_XF @ tr(0, 0.0498, 0.078) @ rot_x(-math.pi / 2))
+    return b.build(smooth_angle=40)
+
+
+def g_sleeve():
+    """Quilted sleeve, 1 m toward -Y from the origin: the game stretches it from the bracer to the shoulder."""
+    b = MeshBuilder('g_sleeve')
+    prof = [(0.0, 0.0), (0.044, 0.0)]
+    for k in range(11):
+        z = 0.02 + k * 0.09
+        r = 0.047 + 0.02 * z
+        prof += [(r, z), (r + 0.005, z + 0.045)]
+    prof += [(0.068, 1.0), (0.0, 1.0)]
+    b.lathe(prof, 18, 'cloth_red', xf=ARM_XF)
+    return b.build(smooth_angle=50)
+
+
 def main():
     lib.reset_scene()
-    for f in (g_palm, g_cuff, g_finger, g_thumb, t_coin, t_goblet, t_ingot, t_gem, t_crown, t_chest, t_vase, t_sword, t_tray,
+    for f in (g_palm, g_cuff, g_finger, g_thumb, g_bracer, g_sleeve, t_coin, t_goblet, t_ingot, t_gem, t_crown, t_chest, t_vase, t_sword, t_tray,
               shield, helmet, plate, candelabra, urn, coin_stacks, chest_open, sword_stuck, axe, goblet_tipped,
               gem_cluster, jar_spill, statuette, harp):
         ob = f()

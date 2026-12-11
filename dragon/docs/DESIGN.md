@@ -8,13 +8,17 @@ y qué falta decidir. Los títulos de sección llevan entre paréntesis el nombr
 **Fase 1 (prototipo de físicas): hecha.** Se puede jugar de punta a punta: entrar a la guarida, desarmar pilas con dos
 manos físicas, llevar tesoros a la mazmorra, venderlos, despertar al dragón, perder y reiniciar.
 
-Lo que no está, a propósito (fases siguientes): tienda, mejoras, llave y huida, menús, guardado, assets finales,
-animaciones del enano, efectos visuales avanzados y generación procedural avanzada.
+**Arte de la bóveda: hecho** (sección 10). Una sala enana colosal inundada de monedas, el dragón con esqueleto sobre
+una montaña de oro, tesoros y guanteletes modelados, luz de braseros y un haz frío sobre el dragón.
+
+Lo que no está, a propósito (fases siguientes): tienda, mejoras, llave y huida, menús, guardado, animaciones del
+enano y generación procedural avanzada.
 
 ## 2. Arquitectura
 
-Godot 4.7, GDScript tipado, física **Jolt** (la que trae Godot 4.4+), 60 Hz con interpolación. Todo se genera con código
-(mallas, sonidos, nivel). No hay plugins.
+Godot 4.7, GDScript tipado, física **Jolt** (la que trae Godot 4.4+), 60 Hz con interpolación. Los modelos salen de
+scripts de Blender (`dragon/blender/`, sección 10) y llegan como GLB; los sonidos se sintetizan al arrancar y la
+distribución de cada partida se hace en el juego. No hay plugins.
 
 | Módulo | Archivo | Qué hace |
 |---|---|---|
@@ -29,8 +33,10 @@ Godot 4.7, GDScript tipado, física **Jolt** (la que trae Godot 4.4+), 60 Hz con
 | Configuración de manos | `scripts/hands/hand_config.gd`, `data/hands/dwarf_hands.tres` | fuerza, muñeca, alcance… (las mejoras futuras tocarán esto) |
 | Tesoros | `scripts/props/treasure_data.gd`, `treasure.gd`, `treasure_factory.gd`, `data/treasures/*.tres` | datos, cuerpo rígido con detección de impactos, mallas y colisiones |
 | Materiales | `scripts/props/surface_material.gd`, `data/materials/*.tres` | familia de sonido, sonoridad de golpe / roce / pasos, fricción, rebote, color |
-| Dragón | `scripts/dragon/dragon.gd`, `dragon_model.gd`, `dragon_config.gd`, `data/dragon/dragon.tres` | oído, alerta, estados, animación y voz |
-| Nivel | `scripts/world/level.gd` | mazmorra, pasillo, guarida, luces, montones de monedas decorativos (MultiMesh) |
+| Dragón | `scripts/dragon/dragon.gd`, `dragon_model.gd`, `dragon_config.gd`, `data/dragon/dragon.tres` | oído, alerta, estados, voz; el modelo con esqueleto y sus poses (respirar, cola, cabeza, ojos, brasas, humo) |
+| Nivel | `scripts/world/level.gd` | mazmorra, pasillo y la gran sala con sus colisiones, luces, objetos hundidos en el oro (MultiMesh) |
+| Mar de oro | `scripts/world/gold_sea.gd` | las monedas que llenan la sala: altura, dunas, el lecho del dragón y su colisión (mapa de alturas) |
+| Arte | `scripts/world/kit.gd`, `mat_lib.gd`, `fx.gd`, `assets/shaders/` | piezas de los GLB, materiales por nombre, fuego, humo, polvo y haces de luz |
 | Distribución | `scripts/world/lair_layout.gd` | pilas de tesoros de cada partida según la semilla |
 | Venta | `scripts/world/sale_zone.gd` | cajón de venta provisional |
 | Audio | `scripts/audio/audio_bank.gd`, `sfx.gd` (autoload `Sfx`) | sonidos provisionales sintetizados al arrancar, reserva de voces 3D |
@@ -171,41 +177,51 @@ Cada tesoro mira sus contactos en `_integrate_forces` (Jolt da la velocidad de a
 ### Cómo oye el dragón
 
 ```
-percibido = sonoridad × min(1, 2,5 m / distancia) × factor_de_sala × sensibilidad(estado)
+percibido = sonoridad × min(1, 6 m / distancia) × factor_de_sala × sensibilidad(estado)
 alerta   += percibido × 9 × (1 + perturbación)        (como mucho 70 por un solo ruido)
 ```
 
+- La distancia se mide a la cabeza. Hasta 6 m oye todo a plena sonoridad; más lejos, baja con la distancia (a 12 m,
+  la mitad). La sala mide casi 50 m: desde la entrada el dragón apenas oye, junto a su cabeza oye todo.
 - `factor_de_sala`: guarida 1; pasillo de 0,85 a 0,12 según te alejas; mazmorra 0,06.
 - `perturbación`: la suma de lo oído hace poco, que se desvanece en 1,6 s. Un golpe aislado casi no importa; una
-  cascada de golpes seguidos sí: doce monedas cayendo a 4 m suben la alerta de 0 a más de 80.
+  cascada de golpes seguidos sí: doce monedas cayendo a 4 m suben la alerta unos 45 puntos; una sola, 2.
 - Tras 3 s sin ruido apreciable, la alerta baja sola (4, 3 o 2 puntos por segundo según el estado).
 - Estados: **sueño profundo** < 30 ≤ **inquieto** < 60 ≤ **medio despierto** < 100 = **despierto** (derrota), con
   histéresis de 6 para bajar.
 - La sensibilidad **solo** depende del estado (0,8 / 1 / 1,3), **nunca** del dinero ni del progreso.
 
-El estado no se muestra en pantalla: se nota en el dragón. Dormido ronca y respira lento; inquieto, mueve la cola, se
-le crispa el cuerpo y resopla; medio despierto, levanta la cabeza hacia el último ruido, entreabre los ojos y gruñe; al
-despertar, ruge y mira al enano. La barra de alerta solo existe en el panel de depuración (F3), para ajustar.
+El estado no se muestra en pantalla: se nota en el dragón. Dormido ronca, respira lento y echa humo por la nariz al
+exhalar; inquieto, mueve la cola, se le crispa el cuerpo, resopla y asoma un brillo de brasas entre las escamas; medio
+despierto, levanta la cabeza y la gira hacia el último ruido, entreabre los ojos (pupila de rendija) y gruñe; al
+despertar, ruge, abre los ojos del todo, el pecho se le enciende y mira al enano. La barra de alerta solo existe en el panel de depuración (F3), para ajustar.
 
 Calibración actual (bot `noise`, alerta ganada desde 0):
 
 | Qué | Dónde | Alerta |
 |---|---|---|
-| moneda desde 3 cm | a 3 m | +0,6 |
-| moneda desde 30 cm | a 3 m | +1,6 |
-| copa desde 30 cm | a 4 m | +4,6 |
-| lingote desde 30 cm | a 5 m | +9 |
-| espada desde 50 cm | a 5 m | +10 |
-| cofre desde 30 cm | a 7 m | +14,5 |
-| jarrón que se rompe | a 6 m | +20 |
-| 12 monedas en cascada | a 4 m | +82 |
+| moneda desde 3 cm | a 3 m | +0,8 |
+| moneda desde 30 cm | a 3 m | +2 |
+| rubí desde 30 cm | a 4 m | +2,3 |
+| copa desde 30 cm | a 4 m | +7,6 |
+| corona desde 50 cm | a 5 m | +15 |
+| lingote desde 30 cm | a 5 m | +19 |
+| espada desde 50 cm | a 5 m | +21 |
+| lingote desde 1 m | a 8 m | +25 |
+| cofre desde 30 cm | a 7 m | +37 |
+| jarrón que se rompe | a 6 m | de +60 a +110 (según cómo se rompa: puede despertarlo) |
+| moneda desde 30 cm | a 12 m | +1 |
+| 12 monedas en cascada | a 4 m | +45 |
 
 ## 6. Partida, dinero y derrota
 
 Una partida = una semilla. Las seis pilas de la guarida se reparten con plantillas (puente de bandeja con una copa
-atrapada debajo, pirámide de lingotes, cofre apoyado en una roca y sobre una corona, espadas acostadas en un soporte, jarrones en una cornisa,
-montón de monedas) en posiciones y giros que cambian con la semilla, más un derrame fijo a la entrada para aprender,
-monedas sueltas y piezas valiosas junto a la cabeza del dragón. Al empezar, las pilas se asientan 1,6 s tras un fundido
+atrapada debajo, pirámide de lingotes, cofre apoyado en una roca y sobre una corona, espadas acostadas en un soporte,
+jarrones en una cornisa, montón de monedas) sobre las calzadas de piedra y los zócalos de las columnas, en posiciones y
+giros que cambian con la semilla; más un derrame fijo en el rellano de la entrada para aprender, unos sesenta tesoros
+sueltos sobre el mar de oro y tres piezas valiosas de cebo junto a la cabeza y la pata del dragón. Lo suelto solo se
+pone donde el oro es casi llano y lejos del cuerpo del dragón, apoyado por su punto más bajo y dormido, para que nada
+resbale ni suene al empezar. Al empezar, las pilas se asientan 1,6 s tras un fundido
 negro con el ruido silenciado, y lo que quedó quieto se pone a dormir (la física no gasta nada en lo que nadie toca).
 
 Si el dragón despierta, se pierde todo lo de la partida y se vuelve a empezar con otra semilla. Todavía no hay
@@ -216,8 +232,12 @@ nada que sobreviva a una derrota.
 - Los tesoros duermen en cuanto se quedan quietos; los montones grandes de monedas son decorado (MultiMesh, sin física)
   con unas pocas monedas físicas encima, y la transición no se nota porque las físicas se ven igual.
 - Colisiones simples: cilindros, cajas y envolventes convexas (nada de mallas cóncavas en objetos que se mueven).
-- Medido sin ventana (bot `perf`): con los 142 tesoros despiertos a la vez, la física tarda unos 5 ms por tick en este
-  contenedor sin GPU; a los 3 s vuelven a dormir casi todos.
+- El mar de oro es un solo `HeightMapShape3D` (una rejilla de alturas), no miles de monedas: lo que se ve son
+  monedas dibujadas por el shader y un MultiMesh de objetos medio hundidos, sin física.
+- Medido sin ventana (bot `perf`): con los 138 tesoros despiertos a la vez, la física tarda unos 6 ms por tick en este
+  contenedor sin GPU; a los 3 s vuelven a dormir todos.
+- Gráficos: sombras solo en las pocas luces que las necesitan (braseros cercanos, el haz), las escamas del dragón
+  pierden detalle con la distancia, todas las texturas con mipmaps, decorado por MultiMesh.
 
 ## 8. Pruebas
 
@@ -226,17 +246,19 @@ botones de las manos, camina) y mide lo que hace la física:
 
 | Prueba | Qué comprueba |
 |---|---|
-| `settle` | 5 s sin tocar nada: las pilas siguen dormidas, nada atraviesa el suelo, el dragón no oye nada |
+| `settle` | 5 s sin tocar nada: las pilas siguen dormidas, nada atraviesa el suelo ni se hunde en el oro, el dragón no oye nada |
+| `idle` | 8 s sin tocar nada después de asentarse: el tesoro no hace ningún ruido |
+| `gold` | la colisión del mar de oro coincide con la altura que usa el juego en toda la sala |
 | `hold` | una mano levanta una copa y la sostiene: sin temblor ni bamboleo; sigue derecha al girar rápido |
 | `heavy` | el cofre: una mano no lo levanta (y se le resbala), una mano lo inclina por un borde, dos manos lo levantan |
 | `park` | la izquierda sostiene la copa A aparcada mientras la derecha levanta la B; al soltar la derecha, la izquierda sigue sin saltos |
 | `wall` | empujar un lingote sostenido contra una pared: se para y se resbala, nunca la atraviesa ni sale disparado |
 | `tray` | bandeja con 8 monedas llevada con dos manos 3 m: no se cae ninguna |
 | `extract` | sacar la copa atrapada bajo el puente de bandeja sin ruido |
-| `pinned` | **el criterio de éxito**: una mano levanta una punta del cofre (18 kg), se aparca; la otra saca la corona atrapada debajo y la deja en el suelo; se baja el cofre y se suelta. El dragón sigue dormido (alerta total ≈ 7) |
+| `pinned` | **el criterio de éxito**: una mano levanta una punta del cofre (18 kg), se aparca; la otra saca la corona atrapada debajo y la deja en el suelo; se baja el cofre y se suelta. El dragón sigue dormido (alerta total ≈ 8) |
 | `carry` | llevar una copa de la guarida al cajón y venderla: +50 |
-| `quiet` | caminar por la guarida, agachado y sobre monedas |
-| `noise` | la tabla de calibración de la sección 5 |
+| `quiet` | bajar del rellano por la escalera y cruzar la calzada (silencio), agachado más cerca (silencio), meterse en el oro (suena) y volver a subir a la piedra |
+| `noise` | la tabla de calibración de la sección 5 (y que la distancia amortigua, lo pesado suena más, la cascada mucho más) |
 | `lose` | despertar al dragón pierde la partida; reiniciar empieza otra con 0 monedas |
 | `perf` | coste de la física con todo despierto |
 
@@ -256,7 +278,8 @@ resbalar; las fórmulas y números de ruido y alerta;
 los tamaños de las salas; el cajón de venta como tienda.
 
 **Ejemplos o provisionales:** todos los valores y masas de los tesoros, la lista de tesoros, las plantillas de pilas,
-los controles concretos, los sonidos (sintetizados, provisionales), los modelos de primitivas, el cajón de venta.
+los controles concretos, los sonidos (sintetizados, provisionales), el cajón de venta. Los modelos, la sala y la luz
+son definitivos en estilo pero se pueden rehacer en cualquier momento: son scripts.
 
 **Pendiente de decidir:**
 
@@ -269,3 +292,60 @@ los controles concretos, los sonidos (sintetizados, provisionales), los modelos 
 - Si el enano puede empujar o pisar tesoros sin hacer ruido (ahora los pasos sobre monedas suenan y los tesoros que
   toca con el cuerpo pueden caer).
 - La escala de dificultad entre partidas.
+
+## 10. Arte y escenario (Art)
+
+Referencia de estilo: estilizado y cálido, de formas claras y detalle pintado en los shaders, no fotorrealista. La sala
+es enana (de piedra tallada, geometría de rombos y runas sin texto) y el oro llena todo. No hay texto en ninguna
+textura: lo que se lee está en la interfaz y se traduce.
+
+### Cómo se hace
+
+Cada modelo es un script de Python para Blender en `dragon/blender/` que construye la malla con código (perfiles
+revolucionados, extrusiones, biseles, tubos), asigna materiales **por nombre** y exporta un GLB a
+`game/assets/models/`. En Godot, `scripts/world/kit.gd` saca piezas del GLB por nombre y `mat_lib.gd` cambia cada
+material por el del juego (shaders de piedra, oro, escamas…). Así el arte se puede rehacer, ajustar y versionar como
+código, y los materiales se ajustan sin volver a Blender. `tools/preview.tscn` enseña cada pieza suelta con la luz del
+juego.
+
+### La sala
+
+Una nave de 32 × 48 m y 18 m de alto. Se entra por un rellano con balaustrada a la altura de la mazmorra; una escalera
+baja a las calzadas de piedra que cruzan el mar de oro hasta una plataforma frente al dragón. Seis columnas enormes con
+zócalos, muros con relieves, arcos, braseros en pedestales, faroles colgantes, dos estatuas de reyes enanos y la gran
+puerta al fondo, detrás de la montaña de oro donde duerme el dragón. El enano sube solo los escalones bajos (hasta
+55 cm), así que puede salir del oro a la calzada sin saltar.
+
+- **El mar de oro** (`gold_sea.gd`): una altura base, la montaña bajo el dragón, dunas que crecen hacia las paredes y se
+  calman cerca del cuerpo, un lecho hundido con la forma de su panza (datos de `dragon.json`) y una bajada suave hacia
+  las calzadas. El shader dibuja monedas, destellos y huecos; un MultiMesh siembra objetos medio hundidos (escudos,
+  yelmos, candelabros, cofres abiertos, espadas clavadas, gemas, estatuillas…), siempre lejos de los caminos y del
+  dragón. Los tesoros físicos caen y descansan sobre la misma altura que se ve.
+- **La luz**: braseros y antorchas cálidos, unas luces de relleno doradas sobre el oro, niebla volumétrica y un haz
+  frío desde una grieta del techo sobre la cabeza del dragón, para que el dragón destaque sobre el oro.
+
+### El dragón
+
+Unos 32 m de la cola al hocico, enroscado sobre la montaña con la cabeza hacia la plataforma. Malla hecha por
+secciones a lo largo de una curva (cuerpo, cuello, cabeza con cejas, mandíbula y fosas), patas, alas plegadas, cuernos,
+púas y garras; 33 huesos (columna, cuello, cabeza, cola, patas, alas) con pesos suaves. Shaders propios: escamas
+superpuestas y placas en el vientre con un brillo de brasas entre ellas que crece con la alerta; cuernos; membranas de
+las alas; ojos ámbar de pupila de rendija con párpados.
+
+`dragon_model.gd` lo pone en pose cada frame a partir del estado (`dragon.gd`): respiración (el pecho se hincha), la
+cola que se mueve, la cabeza que se levanta y se gira hacia el último ruido, los párpados, el humo de la nariz al
+exhalar y el brillo del pecho. Su colisión son esferas a lo largo del cuerpo (también en `dragon.json`), que además
+sirven para no poner tesoros encima de él.
+
+### Las manos
+
+Guanteletes enanos de cuero con placas de acero y remates dorados: palma, cuatro dedos y pulgar con bisagras que se
+cierran según lo que agarran, y un antebrazo (brazal de acero y manga acolchada) que sale del guantelete hacia el
+hombro y se estira si la mano está lejos, así que los brazos siempre entran desde las esquinas de abajo de la pantalla.
+En reposo se ven por el dorso, un poco giradas hacia dentro.
+
+### Tesoros
+
+Cada tesoro sigue teniendo colisiones simples (cilindros, cajas, envolventes convexas) en `treasure_factory.gd`; lo que
+se ve es la pieza `t_*` del kit, con las mismas medidas y el mismo origen, escalada por `TreasureData.size`. Las gemas
+toman el color de su tipo (rubí, esmeralda, zafiro).

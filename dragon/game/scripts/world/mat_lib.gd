@@ -67,7 +67,7 @@ static func _make(n: String) -> Material:
 		"wood_dark":
 			return _plain(Color(0.24, 0.15, 0.09), 0.8, true)
 		"leather":
-			return _plain(Color(0.36, 0.2, 0.12), 0.65, true)
+			return _plain(Color(0.24, 0.14, 0.085), 0.72, true)
 		"cloth_red":
 			return _plain(Color(0.5, 0.08, 0.07), 0.9, true)
 		"cloth_blue":

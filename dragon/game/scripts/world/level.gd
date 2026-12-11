@@ -719,14 +719,14 @@ func _lights() -> void:
 	var shaft := SpotLight3D.new()
 	shaft.light_color = Color(0.86, 0.9, 1.0)
 	shaft.light_energy = 6.0
-	shaft.light_volumetric_fog_energy = 3.0
+	shaft.light_volumetric_fog_energy = 1.3
 	shaft.spot_range = 30.0
 	shaft.spot_angle = 11.0
 	shaft.spot_attenuation = 0.6
 	shaft.shadow_enabled = true
 	add_child(shaft)
 	shaft.look_at_from_position(top, target, Vector3.FORWARD)
-	Fx.shaft(self, top, top + (target - top) * 1.05, 0.6, 3.6, Color(0.78, 0.84, 1.0), 0.05)
+	Fx.shaft(self, top, top + (target - top) * 1.05, 0.5, 3.0, Color(0.78, 0.84, 1.0), 0.035)
 	Fx.dust(self, AABB(Vector3(-6.0, -1.0, -46.0), Vector3(8.0, 17.0, 8.0)), 260)
 	# Reflections inside the vault come from a probe of the hall itself (gold reflects firelit stone and gold).
 	var probe := ReflectionProbe.new()

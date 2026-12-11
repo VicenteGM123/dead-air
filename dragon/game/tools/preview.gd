@@ -71,6 +71,10 @@ func _run() -> void:
 			await _shot(out + "/" + v[2] + ".png")
 		get_tree().quit()
 		return
+	if _args.has("hands"):
+		await _hands(cam, out)
+		get_tree().quit()
+		return
 	var kit: String = _args.get("kit", "arch")
 	var only: PackedStringArray = (_args["only"] as String).split(",") if _args.has("only") else PackedStringArray()
 	for piece in Kit.pieces(kit):
@@ -95,3 +99,44 @@ func _shot(path: String) -> void:
 		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)
 	print("PREVIEW ", path)
+
+
+## First-person hand poses: the camera as in the game, both hands at a few candidate rest transforms.
+## Each pose: [yaw_in, pitch, roll_out, x, y, z] (radians / metres, mirrored for the left hand).
+func _hands(cam: Camera3D, out: String) -> void:
+	cam.fov = 78.0
+	cam.near = 0.02
+	cam.transform = Transform3D.IDENTITY
+	var floor_mi := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(8, 8)
+	floor_mi.mesh = pm
+	floor_mi.position = Vector3(0, -1.5, -2)
+	floor_mi.material_override = MatLib.get_mat("stone")
+	add_child(floor_mi)
+	var l := OmniLight3D.new()
+	l.position = Vector3(0.6, 0.8, -0.6)
+	l.light_color = Color(1.0, 0.7, 0.4)
+	l.light_energy = 1.5
+	l.omni_range = 6.0
+	add_child(l)
+	var poses: Array = [[0.35, -0.25, 0.2, 0.22, -0.24, -0.38]]
+	for k in ["p1", "p2", "p3", "p4"]:
+		if _args.has(k):
+			var v := (_args[k] as String).split_floats(",")
+			poses.append(Array(v))
+	var curl := float(_args.get("curl", "0.35"))
+	for i in poses.size():
+		var q: Array = poses[i]
+		var hs: Array[HandModel] = []
+		for s in [-1.0, 1.0]:
+			var h := HandModel.create(s < 0.0)
+			add_child(h)
+			h.curl = curl
+			var b := Basis(Vector3.UP, s * float(q[0])) * Basis(Vector3.FORWARD, s * float(q[2])) * Basis(Vector3.RIGHT, float(q[1]))
+			h.transform = Transform3D(b, Vector3(float(q[3]) * s, float(q[4]), float(q[5])))
+			h.aim_arm(Vector3(0.26 * s, -0.42, 0.08))
+			hs.append(h)
+		await _shot("%s/hands_%d.png" % [out, i])
+		for h in hs:
+			h.queue_free()

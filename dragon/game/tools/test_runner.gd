@@ -3,8 +3,8 @@ extends Node
 ## HandsController.debug_buttons, walks through Player.debug_move) and measures what the physics does.
 ##
 ##   godot --headless --path dragon/game --fixed-fps 60 -- seed=1 test=<name>
-## Names: settle, hold, heavy, park, wall, tray, extract, pinned, noise, quiet, carry, lose, perf (tools/run_tests.sh runs
-## them all). Each test prints "TEST <name> PASS|FAIL key=value ..." and quits with exit code 0 / 1.
+## Names: settle, idle, gold, hold, heavy, park, wall, tray, extract, pinned, noise, quiet, carry, lose, perf
+## (tools/run_tests.sh runs them all). Each test prints "TEST <name> PASS|FAIL key=value ..." and quits with exit code 0 / 1.
 
 var main: Node
 var test := ""
@@ -19,8 +19,6 @@ func _ready() -> void:
 
 
 func _run() -> void:
-	if test == "fall":
-		_watch_falls()
 	while Run.phase != Run.Phase.PLAYING:
 		await get_tree().physics_frame
 	await _wait(0.2)
@@ -594,10 +592,9 @@ func _t_noise() -> void:
 	var head := d.head_position()
 	var rows := [["coin", 0.3, 3.0], ["coin", 0.03, 3.0], ["goblet", 0.3, 4.0], ["gem_ruby", 0.3, 4.0], ["ingot", 0.3, 5.0],
 		["ingot", 1.0, 8.0], ["sword", 0.5, 5.0], ["crown", 0.5, 5.0], ["chest", 0.3, 7.0], ["vase", 1.2, 6.0], ["coin", 0.3, 12.0]]
+	var gained := {}
 	for r in rows:
-		d.alert = 0.0
-		d.disturbance = 0.0
-		d.state = Dragon.State.DEEP_SLEEP
+		_calm(d)
 		# Along the causeway toward the entrance: always over stone.
 		var p := head + Vector3(0.0, 0.0, float(r[2]))
 		p.y = _ground(p) + float(r[1]) + 0.05
@@ -610,12 +607,12 @@ func _t_noise() -> void:
 		await _wait(2.0)
 		d.heard.disconnect(cb)
 		_notes.append("\n   %-8s drop %.2fm at %4.1fm: heard %.2f  alert +%.1f" % [r[0], r[1], r[2], sum[0], sum[1]])
+		gained["%s@%s/%s" % r] = sum[1]
 		if is_instance_valid(t):
 			t.queue_free()
 		await _wait(0.2)
 	# A cascade: 12 coins dropped within ~1 s at 4 m vs one coin.
-	d.alert = 0.0
-	d.disturbance = 0.0
+	_calm(d)
 	var base := head + Vector3(0.0, 0.0, 4.0)
 	base.y = _ground(base)
 	var tot := [0.0]
@@ -627,6 +624,19 @@ func _t_noise() -> void:
 	await _wait(1.5)
 	_notes.append("\n   12-coin cascade at 4m: alert +%.1f" % tot[0])
 	_note("final_state", Dragon.State.keys()[d.state])
+	var coin: float = gained["coin@0.3/3.0"]
+	_check(coin < 8.0, "one coin dropped near the head is a small noise")
+	_check(gained["coin@0.3/12.0"] < coin, "distance muffles")
+	_check(gained["ingot@0.3/5.0"] > coin * 3.0, "heavy is louder than light")
+	_check(tot[0] > coin * 6.0, "a cascade is much worse than one coin")
+
+
+## Back to a sleeping dragon in a live run (a test row may have woken it).
+func _calm(d: Dragon) -> void:
+	d.alert = 0.0
+	d.disturbance = 0.0
+	d.state = Dragon.State.DEEP_SLEEP
+	Run.set_phase(Run.Phase.PLAYING)
 
 
 ## Walking into the vault: across the landing, down the stairs and along the causeway on stone is quiet; crouching
@@ -706,7 +716,8 @@ func _sale_point() -> Vector3:
 
 
 ## The gold's collision matches GoldSea.height() (what everything is placed on).
-func _t_goldprobe() -> void:
+## The gold's collision (a height map) matches the height the game places things on, everywhere off the stone.
+func _t_gold() -> void:
 	var sea: GoldSea = (main.level as Level).gold
 	var space: PhysicsDirectSpaceState3D = (main as Node3D).get_world_3d().direct_space_state
 	var worst := 0.0
@@ -730,52 +741,8 @@ func _t_goldprobe() -> void:
 	_note("misses", misses)
 	_note("worst_height_minus_collision", worst)
 	_note("worst_at", worst_at)
-
-
-## Debug (test=fall): reports any treasure that ends up under the ground while the piles settle.
-func _watch_falls() -> void:
-	var last := {}
-	for f in 240:
-		await get_tree().physics_frame
-		for t in main.layout.spawned:
-			if not is_instance_valid(t):
-				continue
-			var gp: Vector3 = t.global_position
-			var g := _ground(gp)
-			if gp.y < g - 0.15 and not last.has(t):
-				last[t] = true
-				print("FALL f=%d %s at %s ground %.2f spawn %s v=%s" % [f, t.data.id, gp.snapped(Vector3.ONE * 0.01), g,
-					t.get_meta(&"spawn_pos"), t.linear_velocity.snapped(Vector3.ONE * 0.01)])
-
-
-func _t_fall() -> void:
-	await _wait(0.5)
-	var lay: LairLayout = main.layout
-	var sea: GoldSea = (main.level as Level).gold
-	var rows := []
-	var k := 0
-	for id in ["gem_ruby", "coin", "goblet"]:
-		for sleep in [false, true]:
-			for lying in [false, true]:
-				var p := Vector3(-8.0 + k * 0.5, 0.0, -29.5)
-				k += 1
-				p.y = sea.height(p.x, p.z)
-				var b := GoldSea._basis_on(sea.normal(p.x, p.z), 0.3)
-				if lying:
-					b = b * Basis(Vector3.RIGHT, PI * 0.5)
-				var t: Treasure = lay.call("_spawn_on", id, b, p)
-				if sleep:
-					t.sleeping = true
-				rows.append([id, sleep, lying, t, t.global_position.y, p.y])
-	await _wait(1.5)
-	for r in rows:
-		var t: Treasure = r[3]
-		_notes.append("\n   %s sleep=%s lying=%s: y0 %.3f ground %.3f -> %.3f" % [r[0], r[1], r[2], r[4], r[5], t.global_position.y])
-	var space: PhysicsDirectSpaceState3D = (main as Node3D).get_world_3d().direct_space_state
-	for p: Vector2 in [Vector2(-3.96, -37.5), Vector2(-3.9, -37.4), Vector2(-4.1, -37.6), Vector2(-8.85, -30.97), Vector2(-3.0, -37.5)]:
-		var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 5.0, p.y), Vector3(p.x, -10.0, p.y), Layers.WORLD)
-		var hits: Dictionary = space.intersect_ray(q)
-		_notes.append("\n   ray %s: height %.3f hit %s %s" % [p, sea.height(p.x, p.y), hits.get("position", "none"), hits.get("collider", "")])
+	_check(misses == 0, "a ray down hits the gold everywhere")
+	_check(absf(worst) < 0.1, "collision and height agree")
 
 
 ## Nobody touches anything: the settled hoard must stay silent (nothing still sliding or clinking).

@@ -103,9 +103,12 @@ func _process(delta: float) -> void:
 	for h in hands:
 		var s := -1.0 if h.side == Hand.HandSide.LEFT else 1.0
 		var bob := sin(Time.get_ticks_msec() * 0.0021 + s) * 0.004
-		var rest := Transform3D(Basis(Vector3.FORWARD, s * 0.42) * Basis(Vector3.RIGHT, 0.25), Vector3(0.2 * s, -0.2 + bob, -0.36))
+		# At rest the hands are held forward, turned a little inward with the backs up, so the view shows the steel
+		# plates of the gauntlets and the forearms come up from the lower corners of the screen.
+		var rest := Transform3D(Basis(Vector3.UP, s * 0.3) * Basis(Vector3.FORWARD, s * -0.25) * Basis(Vector3.RIGHT, 0.2),
+			Vector3(0.22 * s, -0.235 + bob, -0.37))
 		var reach := Transform3D(Basis(Vector3.RIGHT, 1.05) * Basis(Vector3.FORWARD, s * 0.2), Vector3(0.11 * s, -0.1, -0.48))
-		h.update_visual(delta, c * rest, c * reach)
+		h.update_visual(delta, c * rest, c * reach, c * Vector3(0.26 * s, -0.42, 0.08))
 
 
 # --- queries -------------------------------------------------------------------------------------------------

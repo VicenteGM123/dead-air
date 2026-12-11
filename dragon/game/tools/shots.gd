@@ -38,7 +38,7 @@ func _run() -> void:
 		["entrance_pile", Vector3(-1.5, 0, -8.0), Vector3(-1.5, 0.1, -9.2), true],
 		# free cameras (not the dwarf's view): the whole hall and the dragon
 		["overview", Vector3(0.0, 9.0, -12.0), Vector3(0.0, -1.0, -40.0), "free"],
-		["dragon_profile", Vector3(-12.5, 3.5, -36.0), Vector3(1.0, 0.0, -44.0), "free"],
+		["dragon_profile", Vector3(-9.0, 2.5, -38.0), Vector3(1.0, -1.0, -46.0), "free"],
 		["dragon_front", Vector3(1.5, 1.0, -31.0), Vector3(0.0, 0.0, -42.0), "free"],
 	]
 	for p in main.layout.placements:
@@ -68,8 +68,7 @@ func _view(shot_name: String, pos: Vector3, look: Vector3, crouch: Variant) -> v
 		cam.player = null
 		cam.global_transform = Transform3D(Basis.IDENTITY, pos).looking_at(look, Vector3.UP)
 		await _frames(int(Run.args.get("settle", "24")))
-		_save(shot_name)
-		await RenderingServer.frame_post_draw
+		await _save(shot_name)
 		cam.player = follow
 		return
 	var p: Player = main.player
@@ -80,7 +79,7 @@ func _view(shot_name: String, pos: Vector3, look: Vector3, crouch: Variant) -> v
 	await _frames(int(Run.args.get("settle", "24")))
 	(main.cam as PlayerCamera).look_at_point(look)
 	await _frames(8)
-	_save(shot_name)
+	await _save(shot_name)
 
 
 func _hold_shot() -> void:

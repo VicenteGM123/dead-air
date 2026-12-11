@@ -9,9 +9,17 @@ var curl := 0.0:
 		curl = clampf(value, 0.0, 1.0)
 		_apply_pose()
 
+## Where the forearm leaves the gauntlet, in the hand's frame.
+const WRIST := Vector3(0.0, 0.0, 0.07)
+const BRACER_LEN := 0.2
+
 var _fingers: Array[Node3D] = []
 var _thumb: Node3D
 var _left := true
+## The forearm: a steel bracer and a quilted sleeve, aimed every frame from the wrist toward the shoulder (top level,
+## so it bends at the wrist instead of turning with the hand). The sleeve stretches to reach the shoulder.
+var _arm: Node3D
+var _sleeve: Node3D
 
 
 static func create(left: bool) -> HandModel:
@@ -42,7 +50,31 @@ func _build() -> void:
 	_thumb.position = Vector3(0.042 * side, -0.006, -0.005)
 	add_child(_thumb)
 	_thumb.add_child(Kit.instance("props", "g_thumb"))
+	_arm = Node3D.new()
+	_arm.top_level = true
+	add_child(_arm)
+	_arm.add_child(Kit.instance("props", "g_bracer"))
+	_sleeve = Kit.instance("props", "g_sleeve")
+	_sleeve.position = Vector3(0.0, 0.0, BRACER_LEN - 0.01)
+	_arm.add_child(_sleeve)
 	_apply_pose()
+
+
+## Points the forearm from the wrist at `shoulder` (world), with the vambrace on the side of the back of the hand.
+func aim_arm(shoulder: Vector3) -> void:
+	var xf := global_transform
+	var wrist := xf * WRIST
+	var d := shoulder - wrist
+	var length := d.length()
+	if length < 0.05:
+		return
+	var z := d / length
+	var x := xf.basis.y.normalized().cross(z)
+	if x.length_squared() < 1e-4:
+		x = xf.basis.x.normalized()
+	x = x.normalized()
+	_arm.global_transform = Transform3D(Basis(x, z.cross(x), z), wrist)
+	_sleeve.scale = Vector3(1.0, 1.0, maxf(0.01, length - BRACER_LEN + 0.01))
 
 
 func _apply_pose() -> void:

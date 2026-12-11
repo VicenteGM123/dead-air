@@ -95,10 +95,10 @@ LM = {}
 
 LEGS = {
     # name: (points (x, y, height above ground), radii, parent bone)
-    'fore_r': ([(-1.7, -1.3, 1.05), (-0.55, -2.9, 0.6), (-0.15, -4.6, 0.3), (-0.05, -5.35, 0.16)], [0.6, 0.42, 0.3, 0.27], 'spine2'),
-    'fore_l': ([(-3.3, -0.4, 1.05), (-4.7, -1.9, 0.62), (-4.75, -3.9, 0.3), (-4.6, -4.7, 0.16)], [0.6, 0.42, 0.3, 0.27], 'spine2'),
-    'hind_r': ([(2.1, 2.0, 1.15), (3.8, 0.2, 0.9), (3.25, -1.2, 0.42), (2.4, -1.9, 0.16)], [0.85, 0.6, 0.36, 0.3], 'spine0'),
-    'hind_l': ([(0.7, 3.9, 1.1), (-0.7, 5.2, 0.85), (-1.7, 4.6, 0.38), (-2.5, 4.0, 0.16)], [0.85, 0.6, 0.36, 0.3], 'spine0'),
+    'fore_r': ([(-1.7, -1.3, 1.05), (-0.55, -2.9, 0.6), (-0.15, -4.6, 0.3), (-0.05, -5.35, 0.16)], [0.74, 0.52, 0.37, 0.32], 'spine2'),
+    'fore_l': ([(-3.3, -0.4, 1.05), (-4.7, -1.9, 0.62), (-4.75, -3.9, 0.3), (-4.6, -4.7, 0.16)], [0.74, 0.52, 0.37, 0.32], 'spine2'),
+    'hind_r': ([(2.1, 2.0, 1.15), (3.8, 0.2, 0.9), (3.25, -1.2, 0.42), (2.4, -1.9, 0.16)], [1.0, 0.7, 0.43, 0.35], 'spine0'),
+    'hind_l': ([(0.7, 3.9, 1.1), (-0.7, 5.2, 0.85), (-1.7, 4.6, 0.38), (-2.5, 4.0, 0.16)], [1.0, 0.7, 0.43, 0.35], 'spine0'),
 }
 
 SCALES, HORN, MEMBRANE = 'dragon_scales', 'dragon_horn', 'dragon_membrane'
@@ -416,13 +416,13 @@ def loft_leg(part, name, pts, radii):
     pc = end['p'] + fw * 0.15
     pc.z = ground(pc.x, pc.y) - SINK * 0.4 + 0.16
     paw_w = {bone_names[2]: 1.0}
-    blob(part, pc, fw, side, (0.42, 0.36, 0.2), paw_w, SCALES, uv0=(total + 40.5, 0.0))
+    blob(part, pc, fw, side, (0.52, 0.44, 0.23), paw_w, SCALES, uv0=(total + 40.5, 0.0))
     cap = samples[-1]['p']
     for i in range(4):
-        off = (i - 1.5) * 0.17
-        base = pc + fw * 0.3 + side * off
+        off = (i - 1.5) * 0.21
+        base = pc + fw * (0.38 - abs(off) * 0.25) + side * off
         base.z = pc.z - 0.02
-        claw(part, base, fw + Vector((0, 0, -0.35)) + side * off * 0.4, 0.075, 0.34, paw_w)
+        claw(part, base, fw + Vector((0, 0, -0.35)) + side * off * 0.4, 0.095, 0.44, paw_w)
     return dict(start=samples[0]['p'], knee=samples[len(samples) // 2]['p'], end=cap, bones=bone_names, total=total,
                 samples=samples)
 

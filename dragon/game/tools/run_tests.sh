@@ -7,11 +7,12 @@ GODOT="${GODOT:-godot}"
 SEED="${SEED:-1}"
 TESTS=("$@")
 if [ ${#TESTS[@]} -eq 0 ]; then
-	TESTS=(settle hold heavy park wall tray extract pinned carry quiet noise lose perf)
+	TESTS=(settle idle gold hold heavy park wall tray extract pinned carry quiet noise lose perf)
 fi
 fail=0
 for t in "${TESTS[@]}"; do
-	out=$(timeout 180 "$GODOT" --headless --path . --fixed-fps 60 -- "seed=$SEED" "test=$t" 2>&1)
+	# (Quitting mid-scene leaves rendering resources alive: Godot lists them as leaks at exit. Not our concern here.)
+	out=$(timeout 180 "$GODOT" --headless --path . --fixed-fps 60 -- "seed=$SEED" "test=$t" 2>&1 | grep -v "leaked at exit\|Pages in use exist at exit")
 	line=$(printf '%s\n' "$out" | sed -n '/^TEST /,$p' | sed '/^WARNING\|^   at:\|ObjectDB\|^$/d')
 	if [ -z "$line" ]; then
 		echo "TEST $t CRASH"

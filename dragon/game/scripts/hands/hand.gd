@@ -114,7 +114,8 @@ func set_target(pos: Vector3, basis_: Basis, dt: float) -> void:
 
 
 ## Visual update (every rendered frame). `rest` is where the empty hand sits (camera-relative, already in world).
-func update_visual(delta: float, rest: Transform3D, reach_xf: Transform3D) -> void:
+## `shoulder` is where the forearm comes from (world).
+func update_visual(delta: float, rest: Transform3D, reach_xf: Transform3D, shoulder: Vector3) -> void:
 	_shake_t += delta
 	var gripping := is_gripping()
 	var goal_blend := 1.0 if gripping else 0.0
@@ -132,6 +133,7 @@ func update_visual(delta: float, rest: Transform3D, reach_xf: Transform3D) -> vo
 		# Just let go: ease back from where the hand was to its rest pose.
 		xf = _blend_xf(free_xf, global_transform, _ease(_vis_blend))
 	global_transform = xf
+	model.aim_arm(shoulder)
 	var curl_goal := 1.0 if gripping else (0.15 if mode == Mode.REACHING else 0.35)
 	model.curl = move_toward(model.curl, curl_goal, delta * 6.0)
 
