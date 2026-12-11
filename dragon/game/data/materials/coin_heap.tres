@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="SurfaceMaterial" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/props/surface_material.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+sound_family = &"coins_heap"
+loudness = 0.8
+scrape_loudness = 1.5
+footstep_loudness = 4.0
+friction = 0.6
+bounce = 0.02
+albedo = Color(1, 0.74, 0.3, 1)
+metallic = 0.85
+roughness = 0.32

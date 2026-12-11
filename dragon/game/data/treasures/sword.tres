@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="TreasureData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/props/treasure_data.gd" id="1"]
+[ext_resource type="Resource" path="res://data/materials/steel.tres" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"sword"
+name_key = "T_SWORD"
+value = 150
+mass = 1.6
+shape = 7
+material = ExtResource("2")
+rarity = 1

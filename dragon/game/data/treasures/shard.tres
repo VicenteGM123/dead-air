@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="TreasureData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/props/treasure_data.gd" id="1"]
+[ext_resource type="Resource" path="res://data/materials/ceramic.tres" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"shard"
+name_key = "T_SHARD"
+value = 0
+mass = 0.12
+shape = 9
+material = ExtResource("2")
+angular_damp = 1.0

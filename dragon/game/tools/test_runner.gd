@@ -1,0 +1,624 @@
+extends Node
+## Headless gameplay tests. A bot drives the real controls (aims the view, holds the hand buttons through
+## HandsController.debug_buttons, walks through Player.debug_move) and measures what the physics does.
+##
+##   godot --headless --path dragon/game --fixed-fps 60 -- seed=1 test=<name>
+## Names: settle, hold, heavy, park, wall, tray, extract, noise, quiet, carry, lose, perf (tools/run_tests.sh runs
+## them all). Each test prints "TEST <name> PASS|FAIL key=value ..." and quits with exit code 0 / 1.
+
+var main: Node
+var test := ""
+var _failed := false
+var _notes: Array[String] = []
+
+
+func _ready() -> void:
+	test = Run.args.get("test", "")
+	process_physics_priority = -50
+	_run.call_deferred()
+
+
+func _run() -> void:
+	while Run.phase != Run.Phase.PLAYING:
+		await get_tree().physics_frame
+	await _wait(0.2)
+	if has_method("_t_" + test):
+		await call("_t_" + test)
+	else:
+		_fail("unknown test")
+	if Run.args.get("test", "") == "lose_after" and test == "lose" and not _failed and Run.phase == Run.Phase.LOST:
+		return # restarting: the reloaded scene's runner finishes the test
+	print("TEST %s %s %s" % [test, "FAIL" if _failed else "PASS", " ".join(_notes)])
+	get_tree().quit(1 if _failed else 0)
+
+
+# --- helpers -------------------------------------------------------------------------------------------------
+
+func _wait(seconds: float) -> void:
+	var frames := int(round(seconds * Engine.physics_ticks_per_second))
+	for i in frames:
+		await get_tree().physics_frame
+
+
+func _note(k: String, v) -> void:
+	_notes.append("%s=%s" % [k, ("%.3f" % v) if v is float else str(v)])
+
+
+func _check(cond: bool, what: String) -> void:
+	if not cond:
+		_failed = true
+		_notes.append("FAILED(" + what + ")")
+
+
+func _fail(what: String) -> void:
+	_check(false, what)
+
+
+func _deafen() -> void:
+	var d: Dragon = main.dragon
+	d.config = d.config.duplicate()
+	d.config.alert_gain = 0.0
+
+
+func _hands() -> HandsController:
+	return main.hands
+
+
+func _player() -> Player:
+	return main.player
+
+
+func _cam() -> PlayerCamera:
+	return main.cam
+
+
+func _place(pos: Vector3, look: Vector3) -> void:
+	var p := _player()
+	p.global_position = pos
+	p.velocity = Vector3.ZERO
+	p.reset_physics_interpolation()
+	_cam().look_at_point(look)
+
+
+func _find(id: String, near := Vector3.ZERO) -> Treasure:
+	var best: Treasure = null
+	var bd := INF
+	for t in get_tree().get_nodes_in_group(&"treasure"):
+		var tt := t as Treasure
+		if tt.data.id == StringName(id) and not tt.sold:
+			var d := tt.global_position.distance_to(near)
+			if d < bd:
+				bd = d
+				best = tt
+	return best
+
+
+func _spawn(id: String, pos: Vector3, basis := Basis.IDENTITY) -> Treasure:
+	var t := TreasureFactory.create(load("res://data/treasures/%s.tres" % id))
+	t.transform = Transform3D(basis, pos)
+	main.layout.add_child(t)
+	return t
+
+
+func _press(side: String, down: bool) -> void:
+	_hands().debug_buttons[StringName("grab_" + side)] = down
+
+
+## Aims at `point` and presses a hand; returns true if it grabbed `expect` (or anything if null).
+func _grab_at(side: String, point: Vector3, expect: Object = null) -> bool:
+	_cam().look_at_point(point)
+	await get_tree().physics_frame
+	_press(side, true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var h: Hand = _hands().left if side == "left" else _hands().right
+	return h.is_gripping() and (expect == null or h.body == expect)
+
+
+## Moves the view smoothly to look at a point over `seconds`.
+func _turn_to(point: Vector3, seconds: float) -> void:
+	var c := _cam()
+	var y0 := c.yaw
+	var p0 := c.pitch
+	c.look_at_point(point)
+	var y1 := y0 + wrapf(c.yaw - y0, -PI, PI)
+	var p1 := c.pitch
+	var frames := maxi(1, int(seconds * 60.0))
+	for i in frames:
+		var t := float(i + 1) / frames
+		t = t * t * (3.0 - 2.0 * t)
+		c.yaw = lerpf(y0, y1, t)
+		c.pitch = lerpf(p0, p1, t)
+		await get_tree().physics_frame
+
+
+func _pitch_by(delta: float, seconds: float) -> void:
+	var c := _cam()
+	var p0 := c.pitch
+	var frames := maxi(1, int(seconds * 60.0))
+	for i in frames:
+		c.pitch = p0 + delta * float(i + 1) / frames
+		await get_tree().physics_frame
+
+
+## Walks to a point on the floor (bot steering), up to `timeout` seconds. Keeps the current pitch. With `turn`
+## the bot turns toward where it walks (at most 3 rad/s, like a calm player); without it, it strafes / backs up
+## keeping the view where it is.
+func _walk_to(target: Vector3, timeout := 20.0, crouch := false, turn := true) -> bool:
+	var p := _player()
+	p.debug_crouch = crouch
+	var t := 0.0
+	while t < timeout:
+		var to := target - p.global_position
+		to.y = 0.0
+		if to.length() < 0.25:
+			break
+		var c := _cam()
+		if turn:
+			var want := atan2(-to.x, -to.z)
+			c.yaw += clampf(wrapf(want - c.yaw, -PI, PI), -3.0 / 60.0, 3.0 / 60.0)
+			var off := absf(wrapf(want - c.yaw, -PI, PI))
+			p.debug_move = Vector2(0.0, -1.0) if off < 0.6 else Vector2(0.0, -0.2)
+		else:
+			var local := c.yaw_basis().inverse() * to.normalized()
+			p.debug_move = Vector2(local.x, local.z)
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+	p.debug_move = Vector2.ZERO
+	p.debug_crouch = false
+	await _wait(0.3)
+	return Vector2(target.x - p.global_position.x, target.z - p.global_position.z).length() < 0.4
+
+
+func _alert() -> float:
+	return (main.dragon as Dragon).alert
+
+
+# --- tests ---------------------------------------------------------------------------------------------------
+
+## Nothing touched for 5 s: the piles stay asleep, nothing falls through the floor, the dragon hears nothing.
+func _t_settle() -> void:
+	var heard := [0]
+	(main.dragon as Dragon).heard.connect(func(_e, p: float, _d: float) -> void:
+		if p > 0.0:
+			heard[0] += 1)
+	await _wait(5.0)
+	var awake := 0
+	var lost := 0
+	var maxv := 0.0
+	for t in get_tree().get_nodes_in_group(&"treasure"):
+		var b := t as RigidBody3D
+		if not b.sleeping:
+			awake += 1
+		maxv = maxf(maxv, b.linear_velocity.length())
+		if b.global_position.y < -0.2 or absf(b.global_position.x) > 10.0:
+			lost += 1
+	# Pieces that moved far from where the layout put them = a pile that collapsed while settling.
+	var moved: Array[String] = []
+	for t in main.layout.spawned:
+		if is_instance_valid(t) and t.has_meta(&"spawn_pos"):
+			var d: float = t.global_position.distance_to(t.get_meta(&"spawn_pos"))
+			if d > 0.08:
+				moved.append("%s:%.2f" % [t.data.id, d])
+	_note("moved_far", ",".join(moved) if not moved.is_empty() else "none")
+	_check(moved.size() <= 4, "piles hold their shape")
+	_note("treasures", get_tree().get_nodes_in_group(&"treasure").size())
+	_note("awake", awake)
+	_note("max_speed", maxv)
+	_note("noises_heard", heard[0])
+	_note("alert", _alert())
+	_check(lost == 0, "nothing lost")
+	_check(awake <= 3, "piles asleep")
+	_check(_alert() == 0.0, "silent start")
+
+
+## One hand lifts a goblet and holds it still: it must follow without jitter.
+func _t_hold() -> void:
+	_deafen()
+	var g := _find("goblet", Vector3(-0.6, 0.0, -9.0))
+	_place(g.global_position + Vector3(0.0, 0.0, 1.0), g.global_position)
+	await _wait(0.3)
+	var y0 := g.global_position.y
+	_check(await _grab_at("left", g.global_position + Vector3(0, 0.15, 0), g), "grabbed goblet")
+	await _pitch_by(0.35, 0.6)
+	await _wait(0.8)
+	var samples: Array[Vector3] = []
+	var rots: Array[Basis] = []
+	for i in 90:
+		await get_tree().physics_frame
+		samples.append(g.global_position)
+		rots.append(g.global_transform.basis)
+	var mean := Vector3.ZERO
+	for s in samples:
+		mean += s
+	mean /= samples.size()
+	var dev := 0.0
+	for s in samples:
+		dev = maxf(dev, s.distance_to(mean))
+	var rot_dev := 0.0
+	for r in rots:
+		rot_dev = maxf(rot_dev, r.get_rotation_quaternion().angle_to(rots[0].get_rotation_quaternion()))
+	var h := _hands().left
+	_note("lift", mean.y - y0)
+	_note("jitter_mm", dev * 1000.0)
+	_note("wobble_deg", rad_to_deg(rot_dev))
+	_note("target_err_cm", h.grip_point_world().distance_to(h.target_pos) * 100.0)
+	_note("strain", h.strain)
+	_note("upright_deg", rad_to_deg(g.global_transform.basis.y.angle_to(Vector3.UP)))
+	_check(mean.y - y0 > 0.2, "lifted")
+	_check(dev < 0.002, "no jitter")
+	_check(rot_dev < deg_to_rad(1.0), "no wobble")
+	# Turning the view quickly: it follows and stays upright (yaw-only orientation).
+	await _turn_to(g.global_position + Vector3(2.0, 0.0, 0.0), 0.5)
+	await _wait(0.5)
+	_note("upright_after_turn_deg", rad_to_deg(g.global_transform.basis.y.angle_to(Vector3.UP)))
+	_check(h.is_gripping(), "still held after turning")
+
+
+## The chest (18 kg): one hand cannot lift it clear; two hands can.
+func _t_heavy() -> void:
+	_deafen()
+	var chest := _spawn("chest", Vector3(0.0, 0.0, -10.0))
+	_place(Vector3(0.0, 0.0, -9.0), chest.global_position)
+	await _wait(1.0)
+	var top := chest.global_position + Vector3(0.0, 0.42, 0.0)
+	_check(await _grab_at("left", top + Vector3(0.0, 0.0, 0.1), chest), "one-hand grab")
+	var max_strain := 0.0
+	var max_lift := 0.0
+	var frames := 0
+	for i in 140:
+		if i < 50:
+			_cam().pitch += 0.01
+		await get_tree().physics_frame
+		max_strain = maxf(max_strain, _hands().left.strain)
+		max_lift = maxf(max_lift, chest.global_position.y)
+		if _hands().left.is_gripping():
+			frames += 1
+	_note("one_hand_lift", max_lift)
+	_note("one_hand_strain", max_strain)
+	_note("one_hand_held_s", frames / 60.0)
+	_press("left", false)
+	await _wait(1.5)
+	# One hand on the FRONT EDGE of the lid: it can tip the chest up on its back edge (lifting a corner is enough to
+	# slide something out from under it).
+	var front := chest.global_transform * Vector3(0.0, 0.42, 0.26)
+	_place(chest.global_transform * Vector3(0.0, 0.0, 1.0), front)
+	await _wait(0.5)
+	_check(await _grab_at("left", front, chest), "grab the front edge")
+	for i in 60:
+		_cam().pitch += 0.008
+		await get_tree().physics_frame
+	await _wait(0.5)
+	var tilt := rad_to_deg(chest.global_transform.basis.y.angle_to(Vector3.UP))
+	_note("edge_tilt_deg", tilt)
+	_note("edge_strain", _hands().left.strain)
+	_check(tilt > 8.0, "one hand tips the chest by an edge")
+	_press("left", false)
+	await _wait(2.0)
+	_place(Vector3(0.0, 0.0, -9.0), chest.global_position)
+	await _wait(0.3)
+	# Two hands on the two ends of the lid.
+	var c := chest.global_position
+	var xa := chest.global_transform.basis.x
+	_check(await _grab_at("left", c + Vector3(0, 0.36, 0) - xa * 0.2, chest), "left on chest")
+	_check(await _grab_at("right", c + Vector3(0, 0.36, 0) + xa * 0.2, chest), "right on chest")
+	_cam().look_at_point(c + Vector3(0, 0.36, 0))
+	await _pitch_by(0.5, 1.0)
+	await _wait(1.5)
+	var two_lift := chest.global_position.y
+	_note("two_hand_lift", two_lift)
+	_note("left_mode", Hand.Mode.keys()[_hands().left.mode])
+	_note("right_mode", Hand.Mode.keys()[_hands().right.mode])
+	_check(max_lift < 0.15, "one hand cannot lift it clear")
+	_check(two_lift > 0.2, "two hands lift it")
+	_check(_hands().left.is_gripping() and _hands().right.is_gripping(), "both still holding")
+
+
+## Parking: the left hand holds a goblet up; the right hand grabs another while the view moves; the left goblet
+## stays where it was.
+func _t_park() -> void:
+	_deafen()
+	var a := _spawn("goblet", Vector3(-0.3, 0.0, -10.0))
+	var b := _spawn("goblet", Vector3(0.5, 0.0, -10.2))
+	_place(Vector3(0.0, 0.0, -9.0), a.global_position)
+	await _wait(1.0)
+	_check(await _grab_at("left", a.global_position + Vector3(0, 0.15, 0), a), "left grabs A")
+	await _pitch_by(0.3, 0.5)
+	await _wait(0.5)
+	var held_pos := a.global_position
+	# Pressing the right button first parks the left hand; the right one reaches while the view turns to B and
+	# grabs it as the crosshair passes over it.
+	_press("right", true)
+	await get_tree().physics_frame
+	_note("left_mode", Hand.Mode.keys()[_hands().left.mode])
+	_note("right_mode", Hand.Mode.keys()[_hands().right.mode])
+	await _turn_to(b.global_position + Vector3(0, 0.12, 0), 0.6)
+	await _wait(0.1)
+	_check(_hands().right.body == b, "right grabs B while reaching")
+	_check(_hands().left.mode == Hand.Mode.PARKED, "left parked")
+	await _pitch_by(0.3, 0.5)
+	await _wait(0.6)
+	var drift := a.global_position.distance_to(held_pos)
+	_note("parked_drift_cm", drift * 100.0)
+	_note("b_lift", b.global_position.y)
+	_check(drift < 0.03, "parked hand holds still")
+	_check(b.global_position.y > 0.15, "right lifted B")
+	# Release right: the left takes the view back without a jump.
+	var before := a.global_position
+	_press("right", false)
+	await _wait(0.5)
+	_note("left_mode_after", Hand.Mode.keys()[_hands().left.mode])
+	_note("jump_cm", a.global_position.distance_to(before) * 100.0)
+	_check(_hands().left.mode == Hand.Mode.ACTIVE, "left active again")
+	_check(a.global_position.distance_to(before) < 0.03, "no jump")
+
+
+## Pushing a held ingot into a wall: it stops against it, never passes through.
+func _t_wall() -> void:
+	_deafen()
+	var ing := _spawn("ingot", Vector3(-3.0, 0.0225, 4.0))
+	_place(Vector3(-2.2, 0.0, 4.0), ing.global_position)
+	await _wait(0.6)
+	_check(await _grab_at("right", ing.global_position + Vector3(0, 0.02, 0), ing), "grab ingot")
+	await _pitch_by(0.5, 0.5)
+	_cam().yaw = PI * 0.5 # face the west wall (x = -4)
+	for i in 30:
+		_hands().debug_wheel(0.08)
+		await get_tree().physics_frame
+	_player().debug_move = Vector2(0.0, -1.0)
+	var min_x := 0.0
+	var max_v := 0.0
+	for i in 150:
+		await get_tree().physics_frame
+		min_x = minf(min_x, ing.global_position.x)
+		max_v = maxf(max_v, ing.linear_velocity.length())
+	_player().debug_move = Vector2.ZERO
+	_note("min_x", min_x)
+	_note("max_speed", max_v)
+	_note("held", _hands().right.is_gripping())
+	_check(min_x > -4.0, "never inside the wall")
+	_check(max_v < 6.0, "no explosion")
+
+
+## A tray with coins carried with two hands over 3 m.
+func _t_tray() -> void:
+	_deafen()
+	var tray := _spawn("tray", Vector3(0.0, 0.0, -10.5))
+	var coins: Array[Treasure] = []
+	for i in 8:
+		coins.append(_spawn("coin", Vector3(-0.12 + (i % 4) * 0.08, 0.03, -10.55 + (i / 4) * 0.1)))
+	_place(Vector3(0.0, 0.0, -9.75), tray.global_position)
+	await _wait(1.5)
+	var c := tray.global_position
+	_check(await _grab_at("left", c + Vector3(-0.235, 0.04, 0.0), tray), "left on rim")
+	_check(await _grab_at("right", c + Vector3(0.235, 0.04, 0.0), tray), "right on rim")
+	_cam().look_at_point(c)
+	await _pitch_by(0.25, 0.8)
+	await _wait(0.5)
+	var on0 := _count_on(tray, coins)
+	await _walk_to(Vector3(0.0, 0.0, -6.8), 8.0, false, false)
+	await _wait(0.5)
+	var on1 := _count_on(tray, coins)
+	_note("coins_on_tray_start", on0)
+	_note("coins_on_tray_after_3m", on1)
+	_note("tray_tilt_deg", rad_to_deg(tray.global_transform.basis.y.angle_to(Vector3.UP)))
+	_check(on1 >= 6, "most coins stay on a level tray")
+
+
+func _count_on(tray: Node3D, coins: Array[Treasure]) -> int:
+	var n := 0
+	for c in coins:
+		var l := tray.to_local(c.global_position)
+		if absf(l.x) < 0.26 and absf(l.z) < 0.18 and l.y > -0.01 and l.y < 0.1:
+			n += 1
+	return n
+
+
+## The success criterion: pull the goblet trapped under the loaded tray, carefully, and count the noise.
+func _t_extract() -> void:
+	var placement := {}
+	for p in main.layout.placements:
+		if p.name == &"tray_bridge":
+			placement = p
+	var origin: Vector3 = placement.position
+	var trapped: Treasure = null
+	var tray := _find("tray", origin)
+	for t in get_tree().get_nodes_in_group(&"treasure"):
+		var tt := t as Treasure
+		if tt.data.id == &"goblet" and tt.global_position.distance_to(origin) < 0.45 and tt.global_position.y < 0.1:
+			trapped = tt
+	_check(trapped != null, "found trapped goblet")
+	if trapped == null:
+		return
+	var heard := [0.0, 0]
+	(main.dragon as Dragon).heard.connect(func(_e, p: float, d: float) -> void:
+		heard[0] += d
+		if p > 0.0:
+			heard[1] += 1)
+	# The base of the goblet sticks out: stand in front of it, crouched.
+	var base := trapped.global_transform * Vector3(0.0, 0.01, 0.0)
+	var out := (base - origin)
+	out.y = 0.0
+	out = out.normalized()
+	_player().debug_crouch = true
+	_place(base + out * 0.75, base)
+	await _wait(1.0)
+	var tray_y0 := tray.global_position.y
+	_check(await _grab_at("right", base, trapped), "grab the goblet base")
+	# Pull it straight out: bring it closer with the wheel, slowly.
+	for i in 40:
+		_hands().debug_wheel(-0.01)
+		await _wait(0.05)
+	await _wait(0.5)
+	var freed := trapped.global_position.distance_to(origin) > 0.4
+	_note("goblet_dist_from_pile", trapped.global_position.distance_to(origin))
+	_note("tray_moved_cm", absf(tray.global_position.y - tray_y0) * 100.0)
+	_note("alert_gained", heard[0])
+	_note("noises_heard", heard[1])
+	_check(freed, "goblet pulled out")
+	_check(_hands().right.is_gripping(), "still holding it")
+
+
+## Noise calibration: things dropped at known distances from the dragon's head.
+func _t_noise() -> void:
+	var d: Dragon = main.dragon
+	var head := d.head_position()
+	var rows := [["coin", 0.3, 3.0], ["coin", 0.03, 3.0], ["goblet", 0.3, 4.0], ["gem_ruby", 0.3, 4.0], ["ingot", 0.3, 5.0],
+		["ingot", 1.0, 8.0], ["sword", 0.5, 5.0], ["crown", 0.5, 5.0], ["chest", 0.3, 7.0], ["vase", 1.2, 6.0], ["coin", 0.3, 12.0]]
+	for r in rows:
+		d.alert = 0.0
+		d.disturbance = 0.0
+		d.state = Dragon.State.DEEP_SLEEP
+		var dir := Vector3(-1.0, 0.0, 1.0).normalized()
+		var p := head + dir * float(r[2])
+		p.y = float(r[1]) + 0.05
+		var sum := [0.0, 0.0]
+		var cb := func(_e, per: float, delta: float) -> void:
+			sum[0] += per
+			sum[1] += delta
+		d.heard.connect(cb)
+		var t := _spawn(r[0], p, Basis(Vector3.UP, 0.3))
+		await _wait(2.0)
+		d.heard.disconnect(cb)
+		_notes.append("\n   %-8s drop %.2fm at %4.1fm: heard %.2f  alert +%.1f" % [r[0], r[1], r[2], sum[0], sum[1]])
+		if is_instance_valid(t):
+			t.queue_free()
+		await _wait(0.2)
+	# A cascade: 12 coins dropped within ~1 s at 4 m vs one coin.
+	d.alert = 0.0
+	d.disturbance = 0.0
+	var base := head + Vector3(-1.0, 0.0, 1.0).normalized() * 4.0
+	var tot := [0.0]
+	var cb2 := func(_e, _p: float, delta: float) -> void: tot[0] += delta
+	d.heard.connect(cb2)
+	for i in 12:
+		_spawn("coin", base + Vector3(randf_range(-0.2, 0.2), 0.35, randf_range(-0.2, 0.2)))
+		await _wait(0.08)
+	await _wait(1.5)
+	_notes.append("\n   12-coin cascade at 4m: alert +%.1f" % tot[0])
+	_note("final_state", Dragon.State.keys()[d.state])
+
+
+## Walking around the lair: on stone it is quiet; running through a coin heap is not.
+func _t_quiet() -> void:
+	var d: Dragon = main.dragon
+	_place(Vector3(0.0, 0.0, -7.5), Vector3(0.0, 1.0, -12.0))
+	await _wait(0.3)
+	await _walk_to(Vector3(-2.5, 0.0, -14.5), 8.0)
+	_note("alert_walk_stone", d.alert)
+	await _walk_to(Vector3(-4.6, 0.0, -17.5), 8.0, true)
+	_note("alert_crouch_closer", d.alert)
+	d.alert = 0.0
+	d.disturbance = 0.0
+	_place(Vector3(-5.6, 0.0, -21.0), Vector3(-8.0, 0.3, -23.0))
+	await _walk_to(Vector3(-8.2, 0.0, -23.4), 5.0)
+	_note("alert_walk_on_coin_heap", d.alert)
+	_check(d.state != Dragon.State.AWAKE, "walking alone does not wake it at once")
+
+
+## The whole loop: take the goblet from the entrance pile, walk it to the dungeon crate and sell it.
+func _t_carry() -> void:
+	var g := _find("goblet", Vector3(-0.6, 0.0, -9.0))
+	_place(g.global_position + Vector3(0.0, 0.0, 0.9), g.global_position)
+	await _wait(0.3)
+	var money0 := Run.money
+	_check(await _grab_at("left", g.global_position + Vector3(0, 0.15, 0), g), "grab")
+	await _pitch_by(0.3, 0.5)
+	await _wait(0.3)
+	if Run.arg_bool("trace"):
+		_trace(g)
+	for wp in [Vector3(0.0, 0.0, -7.0), Vector3(0.0, 0.0, -3.0), Vector3(-0.5, 0.0, 1.0), Vector3(-1.4, 0.0, 2.2)]:
+		var ok := await _walk_to(wp, 15.0)
+		_check(ok, "reached %s" % wp)
+	_check(_hands().left.is_gripping(), "still holding after the walk")
+	# Lift it over the crate's edge, step up to the crate, then let go.
+	await _turn_to(_sale_point() + Vector3(0.0, 0.7, 0.0), 0.6)
+	await _walk_to(Vector3(-2.0, 0.0, 2.2), 4.0, false, false)
+	await _turn_to(_sale_point() + Vector3(0.0, 0.3, 0.0), 0.5)
+	await _wait(0.4)
+	_note("goblet_at_release", g.global_position)
+	_press("left", false)
+	await _wait(2.5)
+	if is_instance_valid(g):
+		_note("goblet_after", g.global_position)
+	_note("money", Run.money - money0)
+	_note("dragon_alert", _alert())
+	_check(Run.money - money0 == 50, "sold the goblet")
+
+
+func _trace(b: RigidBody3D) -> void:
+	var h := _hands().left
+	for i in 40:
+		await _wait(0.25)
+		if not is_instance_valid(b):
+			return
+		print("  t=%.2f body=%s target=%s gap=%.2f strain=%.2f mode=%s player=%s" % [i * 0.25, b.global_position, h.target_pos,
+			b.global_position.distance_to(h.target_pos), h.strain, Hand.Mode.keys()[h.mode], _player().global_position])
+
+
+func _sale_point() -> Vector3:
+	return Level.SALE_CENTER + Vector3(0.0, 0.25, 0.0)
+
+
+## Waking the dragon loses the run; a restart reloads with money back to 0.
+func _t_lose() -> void:
+	Run.add_money(123, Vector3.ZERO, "T_COIN")
+	var d: Dragon = main.dragon
+	var head := d.head_position()
+	var lost := [false]
+	Run.run_lost.connect(func(_m: int) -> void: lost[0] = true)
+	for i in 6:
+		_spawn("ingot", head + Vector3(-1.5, 1.0, 1.5) + Vector3(randf_range(-0.3, 0.3), 0.0, randf_range(-0.3, 0.3)))
+		await _wait(0.6)
+		if lost[0]:
+			break
+	await _wait(1.0)
+	_note("state", Dragon.State.keys()[d.state])
+	_check(lost[0] and Run.phase == Run.Phase.LOST, "run lost")
+	_check(not Run.is_playing(), "noise stops counting")
+	# The scene reloads and frees this runner: the new one checks the fresh run (test "lose_after").
+	Run.args["test"] = "lose_after"
+	Run.args["run0"] = str(Run.run_index)
+	Run.restart()
+
+
+func _t_lose_after() -> void:
+	test = "lose"
+	_note("run_index", Run.run_index)
+	_note("money_after_restart", Run.money)
+	_note("dragon_state", Dragon.State.keys()[(main.dragon as Dragon).state])
+	_check(Run.run_index == int(Run.args.get("run0", "0")) + 1 and Run.money == 0, "fresh run")
+	_check((main.dragon as Dragon).alert == 0.0, "dragon asleep again")
+
+
+## Physics cost: knock everything awake and measure the physics frame time.
+func _t_perf() -> void:
+	_deafen()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var bodies: Array[RigidBody3D] = []
+	for t in get_tree().get_nodes_in_group(&"treasure"):
+		bodies.append(t as RigidBody3D)
+	for b in bodies:
+		b.apply_central_impulse(Vector3(rng.randf_range(-1, 1), rng.randf_range(0.5, 2.0), rng.randf_range(-1, 1)) * b.mass)
+	var worst := 0.0
+	var total := 0.0
+	var n := 0
+	for i in 180:
+		await get_tree().physics_frame
+		var ms := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+		worst = maxf(worst, ms)
+		total += ms
+		n += 1
+	var awake := 0
+	var alive := 0
+	for b in bodies:
+		if is_instance_valid(b):
+			alive += 1
+			if not b.sleeping:
+				awake += 1
+	_note("bodies", alive)
+	_note("physics_ms_avg", total / n)
+	_note("physics_ms_worst", worst)
+	_note("awake_after_3s", awake)
+	_check(total / n < 8.0, "physics under 8 ms per tick")

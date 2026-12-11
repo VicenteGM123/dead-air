@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="SurfaceMaterial" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/props/surface_material.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+sound_family = &"thud"
+loudness = 0.6
+scrape_loudness = 0.8
+footstep_loudness = 2.5
+friction = 0.8
+bounce = 0.0
+albedo = Color(0.24, 0.47, 0.44, 1)
+metallic = 0.0
+roughness = 0.6

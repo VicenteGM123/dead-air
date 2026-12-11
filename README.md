@@ -157,3 +157,10 @@ jabalíes, el campo de trigo y la pelea con el León). Godot 4.7, todo generado 
 Detalles y controles en [`doce/README.md`](doce/README.md);
 **[jugar en el navegador](https://vicentegm123.github.io/dead-air/doce/web/)** (build en `doce/web/`, unos 15 MB de
 descarga).
+
+## Otro juego en este repositorio: Don't Wake the Dragon
+
+Roguelike de físicas en primera persona: un enano roba tesoros de la guarida de un dragón dormido con **dos manos
+físicas independientes**, los lleva cargando hasta la mazmorra para venderlos y, si hace demasiado ruido, el dragón
+despierta y lo pierde todo. Prototipo de la fase 1 (manos, física, ruido y dragón). Godot 4.7, todo generado por código.
+Detalles y controles en [`dragon/README.md`](dragon/README.md).

@@ -22,6 +22,7 @@
 !/doce/
 !/caldero/
 !/secondhand/
+!/dragon/
 
 # never, even inside allowed folders
 .godot/

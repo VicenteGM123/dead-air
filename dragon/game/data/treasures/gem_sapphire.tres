@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="TreasureData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/props/treasure_data.gd" id="1"]
+[ext_resource type="Resource" path="res://data/materials/gem.tres" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"gem_sapphire"
+name_key = "T_SAPPHIRE"
+value = 250
+mass = 0.08
+shape = 3
+material = ExtResource("2")
+tint = Color(0.3, 0.5, 1, 1)
+linear_damp = 0.4
+angular_damp = 1.5
+rarity = 2

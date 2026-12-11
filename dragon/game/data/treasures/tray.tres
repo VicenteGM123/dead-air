@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="TreasureData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/props/treasure_data.gd" id="1"]
+[ext_resource type="Resource" path="res://data/materials/silver.tres" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"tray"
+name_key = "T_TRAY"
+value = 30
+mass = 1.1
+shape = 8
+material = ExtResource("2")
+friction = 0.7

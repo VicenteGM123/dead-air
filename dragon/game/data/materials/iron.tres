@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="SurfaceMaterial" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/props/surface_material.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+sound_family = &"metal_heavy"
+loudness = 1.0
+scrape_loudness = 1.0
+footstep_loudness = 1.0
+friction = 0.5
+bounce = 0.04
+albedo = Color(0.24, 0.23, 0.23, 1)
+metallic = 0.7
+roughness = 0.5

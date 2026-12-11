@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TreasureData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/props/treasure_data.gd" id="1"]
+[ext_resource type="Resource" path="res://data/materials/gold.tres" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"coin"
+name_key = "T_COIN"
+value = 1
+mass = 0.03
+shape = 0
+material = ExtResource("2")
+impact_sound = &"coin"
+linear_damp = 0.4
+angular_damp = 2.0
