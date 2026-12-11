@@ -32,6 +32,9 @@ const PLINTH := 8.0
 ## ROOT_WORLD; keep them equal).
 const DRAGON_POS := Vector3(0.5, -2.85, -46.5)
 const DRAGON_YAW := 0.0
+## In the browser (Compatibility renderer, WebGL 2) every shadowed omni light draws the scene again: only the shaft
+## over the dragon keeps its shadow there.
+static var light_shadows := not OS.has_feature("web")
 
 var stone: SurfaceMaterial
 var coin_heap: SurfaceMaterial
@@ -763,7 +766,7 @@ func _brazier(p: Vector3, energy: float, shadow: bool) -> void:
 	l.light_volumetric_fog_energy = 1.5
 	l.omni_range = 11.0
 	l.omni_attenuation = 1.2
-	l.shadow_enabled = shadow
+	l.shadow_enabled = shadow and light_shadows
 	l.shadow_blur = 1.5
 	l.position = p + Vector3(0.0, 1.9, 0.0)
 	l.set_meta(&"base", energy)
@@ -804,7 +807,7 @@ func _torch(p: Vector3, out: Vector3, energy: float, shadow: bool) -> void:
 	l.light_energy = energy
 	l.omni_range = 7.0
 	l.omni_attenuation = 1.3
-	l.shadow_enabled = shadow
+	l.shadow_enabled = shadow and light_shadows
 	l.shadow_blur = 1.5
 	l.position = out * 0.25 + Vector3(0, 0.25, 0)
 	l.set_meta(&"base", energy)

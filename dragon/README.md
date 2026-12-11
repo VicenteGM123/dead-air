@@ -15,6 +15,13 @@ todavía. Diseño técnico y decisiones en [`docs/DESIGN.md`](docs/DESIGN.md).
 
 ## Cómo jugar
 
+**En el navegador:** <https://vicentegm123.github.io/dead-air/dragon/web/> (unos 50 MB la primera vez; Chrome, Edge o
+Firefox de escritorio con aceleración gráfica). Haz clic en la ventana para empezar. En el navegador Godot usa el
+renderizador Compatibility (WebGL 2): sin niebla volumétrica ni oclusión ambiental, y solo el haz de luz proyecta
+sombras, así que se ve más plano que en escritorio.
+
+**En Godot:**
+
 1. Instala [Godot 4.7](https://godotengine.org/download) (probado con 4.7.2, la versión estándar, no la .NET).
 2. Abre `dragon/game/project.godot` y pulsa F5.
 3. Haz clic en la ventana para capturar el ratón. Esc la suelta (pausa).
@@ -117,7 +124,12 @@ godot --path . res://tools/preview.tscn -- kit=arch out=/ruta/absoluta/vistas   
 godot --path . res://tools/preview.tscn -- hands=1 out=/ruta/absoluta/vistas       # las manos en primera persona
 ```
 
-Al exportar el juego hay que incluir `*.json` en los filtros de recursos que no son de Godot (lo usa el dragón).
+## Versión web
+
+`sh dragon/tools/export_web.sh` exporta con el preset "Web" de `game/export_presets.cfg` (Compatibility / WebGL 2,
+sin hilos, para que funcione en GitHub Pages) a `dragon/web/`, y arregla el audio web de Godot 4.7 en `index.js` (como
+`caldero/tools/export_web.sh`). Necesita Godot 4.7.2 con las plantillas de exportación web instaladas
+(`GODOT=/ruta/a/godot`). El preset incluye `*.json` (lo usa el dragón) y deja fuera `tools/`.
 
 ## Estructura
 
@@ -142,4 +154,6 @@ dragon/
     data/               tesoros, materiales, manos y dragón (.tres, editables)
     i18n/strings.csv    textos en inglés, español y chino simplificado
     tools/              bots de prueba, capturas y visor de piezas
+  tools/export_web.sh   exporta la versión web
+  web/                  la versión web exportada (se publica en GitHub Pages)
 ```
