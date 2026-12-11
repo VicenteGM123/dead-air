@@ -72,8 +72,12 @@ static func _solve_body(body: RigidBody3D, grips: Array, cfg: HandConfig, dt: fl
 		pts.append(p)
 		rs.append(r)
 		kinv.append(_effective_mass_matrix(inv_m, inv_i, r).inverse())
-		# Point target velocity.
+		# Point target velocity. One hand on something heavy that rests on something else (an end of a chest on a
+		# rock) is soft sideways, like an arm: it lifts and lowers firmly but lets the grip swing along the arc the
+		# object tips on. A real drag (a gap of more than a few cm) still pulls with all its strength.
 		var vd: Vector3 = (h.target_pos - p) / cfg.response_time
+		if n == 1 and mass * G > 0.5 * cfg.strength * h.strength_mult and st.get_contact_count() > 0:
+			vd = Vector3(vd.x * cfg.heavy_side_softness, vd.y, vd.z * cfg.heavy_side_softness)
 		if vd.length() > cfg.max_speed:
 			vd = vd.normalized() * cfg.max_speed
 		vd += h.target_vel.limit_length(cfg.max_speed)
@@ -97,11 +101,13 @@ static func _solve_body(body: RigidBody3D, grips: Array, cfg: HandConfig, dt: fl
 		lin_cap.append(minf(strength, mass * (cfg.max_accel + G)) * dt)
 		# A wrist cannot hold an orientation while the arm is already pulling with all its strength: it gives way
 		# (so one hand can tip a heavy chest up by an edge instead of the wrist fighting the tilt).
-		var give := smoothstep(0.75, 1.0, h.lin_load)
+		var give := smoothstep(0.75, 1.0, h.lin_load) if h.lin_sat_time > cfg.give_after else 0.0
 		ang_cap.append(cfg.wrist_torque * h.torque_mult * lerpf(1.0, 0.3, give) * dt)
 		lin_acc.append(Vector3.ZERO)
 		ang_acc.append(Vector3.ZERO)
 
+	var v0 := v
+	var w0 := w
 	for _it in cfg.solver_iterations:
 		for i in n:
 			# Point constraint.
@@ -123,6 +129,19 @@ static func _solve_body(body: RigidBody3D, grips: Array, cfg: HandConfig, dt: fl
 			ang_acc[i] = totL
 			w += inv_i * dL
 
+	# A hand at the limit of its strength pulls toward where it wants the grip to go. (The exact free-body impulse
+	# K^-1 * dv points elsewhere when the grip is far from the centre of mass: capped, it shoved a chest sideways off
+	# its support instead of tipping it up.) And a straining LIFT pulls up: the few cm a tipping object's grip
+	# swings sideways along its arc must not turn into a sideways shove (dragging, mostly horizontal, is unaffected).
+	for i in n:
+		if lin_acc[i].length() >= lin_cap[i] * 0.98:
+			var dv: Vector3 = v_des[i] - (v0 + w0.cross(rs[i]))
+			if dv.length() > 1e-4:
+				var up_share := clampf(dv.y / dv.length(), 0.0, 1.0)
+				var hk := 1.0 - 0.8 * up_share * up_share
+				dv = Vector3(dv.x * hk, dv.y, dv.z * hk)
+				lin_acc[i] = dv.normalized() * lin_acc[i].length()
+
 	for i in n:
 		var h = grips[i]
 		body.apply_force(lin_acc[i] / dt, pts[i] - xf.origin)
@@ -131,6 +150,7 @@ static func _solve_body(body: RigidBody3D, grips: Array, cfg: HandConfig, dt: fl
 		var lin_load := lin_acc[i].length() / maxf(lin_cap[i], 1e-6)
 		var ang_load := ang_acc[i].length() / maxf(ang_cap[i], 1e-6)
 		h.lin_load = clampf(lin_load, 0.0, 1.0)
+		h.ang_load = clampf(ang_load, 0.0, 1.0)
 		h.strain = clampf(maxf(lin_load * 1.05 - 0.05, ang_load * 0.8), 0.0, 1.0)
 		h.applied_force = lin_acc[i] / dt
 

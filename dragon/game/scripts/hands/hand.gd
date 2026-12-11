@@ -52,6 +52,11 @@ var torque_mult := 1.0
 var strain := 0.0
 ## Load of the point grip alone (0..1): 1 = pulling with all its strength. Read by the solver next tick.
 var lin_load := 0.0
+## Load of the wrist alone (0..1): 1 = twisting with all its torque.
+var ang_load := 0.0
+## How long (s) the grip / the wrist has been at its limit without a break.
+var lin_sat_time := 0.0
+var ang_sat_time := 0.0
 var applied_force := Vector3.ZERO
 ## Seconds the held thing has been too far from the hand (the grip slips after HandConfig.break_time).
 var stretch_time := 0.0
@@ -82,6 +87,10 @@ func reset_motion() -> void:
 	_has_prev = false
 	target_vel = Vector3.ZERO
 	target_ang_vel = Vector3.ZERO
+	lin_load = 0.0
+	ang_load = 0.0
+	lin_sat_time = 0.0
+	ang_sat_time = 0.0
 
 
 ## Stores this tick's target and derives its velocities from the previous one.

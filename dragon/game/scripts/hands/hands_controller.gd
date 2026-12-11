@@ -4,10 +4,13 @@ extends Node3D
 ##
 ## Control scheme (prototype, see docs/DESIGN.md "Two hands with one mouse"):
 ##  * Hold LEFT / RIGHT mouse button: that hand grabs what the crosshair points at (within reach). If nothing is
-##    there it keeps reaching while the button is held and grabs the first thing the crosshair passes over.
+##    there it keeps reaching while the button is held and grabs what the crosshair settles on (sweeping across a
+##    pile grabs nothing; the object the other hand holds needs an even steadier aim).
 ##  * The hand you pressed LAST is the active one: what it holds follows the view (look up = lift).
-##  * Pressing the other button PARKS the first hand: it keeps holding still where it is, so you can look away
-##    and work with the other hand (hold a chest lid up, steady a pile, keep a tray level...).
+##  * Pressing the other button PARKS the first hand: it keeps holding still where the object is, so you can look
+##    away and work with the other hand (hold a chest end up, steady a pile, keep a tray level...).
+##  * A one-handed grip that cannot win (at the limit of its strength or of its wrist for a moment) gives way: the
+##    object turns as it wants and, if it rests on something, the arm follows it sideways. See _update_targets.
 ##  * Both hands on the same object = a two-handed hold: the object follows the view, carried by both.
 ##  * Releasing a hand gives the view back to the other one (no jump: it continues from where it is).
 ##  * Mouse wheel: closer / farther. Hold R + move the mouse: rotate what the active hand holds (the view stops).
@@ -40,6 +43,11 @@ var _rot_input := Vector2.ZERO
 var _wheel := 0.0
 var _exceptions: Array[RigidBody3D] = []
 var _carry_factor := 1.0
+## Reaching: what each hand's crosshair has been resting on, and for how long.
+var _dwell_body: Array[Object] = [null, null]
+var _dwell_time := [0.0, 0.0]
+var _last_view := Vector2.ZERO
+var _view_speed := 0.0
 
 
 func setup(p_player: CharacterBody3D, p_cam: PlayerCamera, p_config: HandConfig) -> void:
@@ -76,9 +84,12 @@ func _physics_process(dt: float) -> void:
 	_read_buttons()
 	_update_rotation()
 	_apply_wheel(dt)
-	for h in hands:
-		if h.mode == Hand.Mode.REACHING:
-			_try_grab(h)
+	var view := Vector2(cam.yaw, cam.pitch)
+	_view_speed = Vector2(wrapf(view.x - _last_view.x, -PI, PI), view.y - _last_view.y).length() / dt
+	_last_view = view
+	for i in 2:
+		if hands[i].mode == Hand.Mode.REACHING:
+			_reach(i, dt)
 	_update_hover()
 	_update_targets(dt)
 	GrabSolver.solve(hands, config, dt)
@@ -142,7 +153,32 @@ func _press(h: Hand) -> void:
 	if other.is_gripping() and other.mode == Hand.Mode.ACTIVE:
 		_park(other)
 	h.mode = Hand.Mode.REACHING
-	_try_grab(h)
+	var i := hands.find(h)
+	_dwell_body[i] = null
+	_dwell_time[i] = 0.0
+	# Pointing at something when pressing: grab it at once.
+	var hit := _grab_hit(h)
+	if not hit.is_empty():
+		grab(h, hit.collider, hit.position, hit.normal)
+
+
+## Button held, nothing grabbed yet: grab what the crosshair settles on.
+func _reach(i: int, dt: float) -> void:
+	var h := hands[i]
+	var hit := _grab_hit(h)
+	var b: Object = null if hit.is_empty() else hit.collider
+	if b != _dwell_body[i]:
+		_dwell_body[i] = b
+		_dwell_time[i] = 0.0
+	if b == null:
+		return
+	var same := _other(h).is_gripping() and _other(h).body == b
+	if _view_speed < (config.reach_same_max_turn if same else config.reach_max_turn):
+		_dwell_time[i] += dt
+	else:
+		_dwell_time[i] = 0.0
+	if _dwell_time[i] >= (config.reach_same_dwell if same else config.reach_dwell):
+		grab(h, hit.collider, hit.position, hit.normal)
 
 
 func _update_rotation() -> void:
@@ -195,15 +231,16 @@ static func is_grabbable(o: Object) -> bool:
 	return o is RigidBody3D and not (o as RigidBody3D).freeze and (o as Node).is_in_group(&"grabbable")
 
 
-func _try_grab(h: Hand) -> void:
+## What hand `h` could grab under the crosshair right now (empty if nothing).
+func _grab_hit(h: Hand) -> Dictionary:
 	var hit := _ray()
 	if hit.is_empty() or not is_grabbable(hit.collider):
-		return
+		return {}
 	var other := _other(h)
 	if other.is_gripping() and other.body == hit.collider \
 			and other.grip_point_world().distance_to(hit.position) < config.two_hand_min_span:
-		return
-	grab(h, hit.collider, hit.position, hit.normal)
+		return {}
+	return hit
 
 
 ## Grabs `body` at the world point `point` (surface normal `normal`). Public for test bots.
@@ -247,9 +284,10 @@ func _release(h: Hand, slipped: bool) -> void:
 	var other := _other(h)
 	if other.is_gripping():
 		if other.mode == Hand.Mode.PARKED or other.body == b:
-			# The remaining hand takes the view back (or goes from two hands to one) without moving.
+			# The remaining hand takes the view back (or goes from two hands to one) from where it is.
 			other.mode = Hand.Mode.ACTIVE
-			_anchor_single(other, other.target_pos, other.target_basis)
+			var grip := other.grip_point_world()
+			_anchor_single(other, grip + (other.target_pos - grip).limit_length(0.04), other.target_basis)
 
 
 ## Debug / bots and gameplay (e.g. a treasure that shatters): let go of whatever this hand holds.
@@ -259,7 +297,11 @@ func release(h: Hand) -> void:
 
 func _park(h: Hand) -> void:
 	h.mode = Hand.Mode.PARKED
-	h.park_offset = h.target_pos - player.global_position
+	# Hold it where it IS (plus a little of the pull it had): a hand straining toward a target it cannot reach
+	# (lifting the end of a chest) must not keep that far target, or it would slip a moment later.
+	var grip := h.grip_point_world()
+	var pos := grip + (h.target_pos - grip).limit_length(0.04)
+	h.park_offset = pos - player.global_position
 	h.park_basis = h.target_basis
 
 
@@ -320,20 +362,39 @@ func _update_targets(dt: float) -> void:
 		if not h.is_gripping():
 			continue
 		var alone := not (_other(h).is_gripping() and _other(h).body == h.body)
+		h.lin_sat_time = h.lin_sat_time + dt if h.lin_load > 0.95 else 0.0
+		h.ang_sat_time = h.ang_sat_time + dt if h.ang_load > 0.95 else 0.0
 		var yield_k := 0.0
+		var follow := Vector3.ZERO
 		if alone:
-			# A one-handed grip at the limit of its strength lets the object turn as it wants (the wrist gives way),
-			# and keeps that orientation: no snap back once the load is gone.
-			yield_k = smoothstep(0.8, 1.0, h.lin_load) * (1.0 - exp(-config.wrist_yield_rate * dt))
+			var k := 1.0 - exp(-config.wrist_yield_rate * dt)
+			# A one-handed grip that has been at the limit of its strength, or a wrist at the limit of its torque,
+			# for a moment lets the object turn as it wants (the wrist gives way) and keeps that orientation: no snap
+			# back once the load is gone. A sword held by the tip droops; a tipped chest can be lowered without the
+			# wrist fighting it. (Brief peaks, like a quick flick of the view, do not count.)
+			if h.lin_sat_time > config.give_after or h.ang_sat_time > config.give_after:
+				yield_k = k
+			# The arm also follows a RESTING object sideways when it cannot win: gripped high on a chest that pivots
+			# on its bottom edge, the grip swings mostly sideways as it tips, and a hand that kept its sideways
+			# position would shove the chest or hold it up instead of letting it tip or settle. It keeps pulling
+			# vertically (so too heavy still slips), and dragging still drags: a heavy object saturates the hand
+			# at a gap of a centimetre or two. A held object swinging in the air never drifts.
+			if h.lin_sat_time > config.give_after and (h.body as RigidBody3D).get_contact_count() > 0:
+				var gap := h.target_pos - h.grip_point_world()
+				follow = Vector3(gap.x, 0.0, gap.z) * k
 		var actual := h.body.global_transform.basis.orthonormalized()
 		if h.mode == Hand.Mode.ACTIVE:
 			if yield_k > 0.0:
 				h.orient_yaw = h.orient_yaw.slerp(yb.inverse() * actual, yield_k).orthonormalized()
+			if follow != Vector3.ZERO:
+				h.pivot_cam = c.affine_inverse() * (c * h.pivot_cam - follow)
+				h.pivot_goal_dist = clampf(h.pivot_cam.length(), config.min_hold, config.max_hold)
 			h.set_target(c * h.pivot_cam + yb * h.offset_yaw, yb * h.orient_yaw, dt)
 		else:
 			_leash(h, yb)
 			if yield_k > 0.0:
 				h.park_basis = h.park_basis.slerp(actual, yield_k).orthonormalized()
+			h.park_offset -= follow
 			h.set_target(feet + h.park_offset, h.park_basis, dt)
 
 

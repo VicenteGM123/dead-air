@@ -15,9 +15,17 @@ extends Resource
 @export var max_hold := 2.0
 ## Mouse-wheel step (m).
 @export var wheel_step := 0.08
+## A hand that is still reaching (button held, nothing grabbed yet) takes what the crosshair rests on for this long
+## (s) while the view turns slower than reach_max_turn (rad/s). Sweeping the view across a pile grabs nothing.
+@export var reach_dwell := 0.1
+@export var reach_max_turn := 1.6
+## Reaching for the object the OTHER hand holds (making it a two-handed hold, which then follows the view) needs a
+## deliberate aim: the crosshair nearly still on it for this long.
+@export var reach_same_dwell := 0.35
+@export var reach_same_max_turn := 0.35
 
 @export_group("Strength")
-## Maximum force one hand can apply (N). 110 N lifts ~11 kg with one hand.
+## Maximum force one hand can apply (N). 130 N lifts ~13 kg with one hand.
 @export var strength := 130.0
 ## Maximum acceleration a hand imposes on what it holds (m/s^2, on top of gravity): a coin pushes like a coin,
 ## not with the full strength of the arm.
@@ -30,8 +38,12 @@ extends Resource
 @export var response_time := 0.09
 ## Time constant of the orientation tracking (s).
 @export var rot_response_time := 0.12
-## How fast (1/s) a one-handed grip pulling at its limit lets the held orientation follow the object.
+## A one-handed grip that stays at its limit for give_after seconds gives way: the held orientation (and, for an
+## object resting on something, the sideways position) follow the object at wrist_yield_rate (1/s).
 @export var wrist_yield_rate := 4.0
+@export var give_after := 0.2
+## One hand on a heavy object (weight over half its strength) that rests on something: sideways response scale.
+@export var heavy_side_softness := 0.25
 ## Top speed of a hand (m/s) and of a wrist (rad/s).
 @export var max_speed := 4.5
 @export var max_ang_speed := 9.0

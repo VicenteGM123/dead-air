@@ -3,7 +3,7 @@ extends Node
 ## HandsController.debug_buttons, walks through Player.debug_move) and measures what the physics does.
 ##
 ##   godot --headless --path dragon/game --fixed-fps 60 -- seed=1 test=<name>
-## Names: settle, hold, heavy, park, wall, tray, extract, noise, quiet, carry, lose, perf (tools/run_tests.sh runs
+## Names: settle, hold, heavy, park, wall, tray, extract, pinned, noise, quiet, carry, lose, perf (tools/run_tests.sh runs
 ## them all). Each test prints "TEST <name> PASS|FAIL key=value ..." and quits with exit code 0 / 1.
 
 var main: Node
@@ -457,6 +457,129 @@ func _t_extract() -> void:
 	_note("noises_heard", heard[1])
 	_check(freed, "goblet pulled out")
 	_check(_hands().right.is_gripping(), "still holding it")
+
+
+## The core two-handed move: the chest trap pins a crown under one end of an 18 kg chest. Tip that end up with
+## the left hand, park it (press right), turn to the crown, pull it out with the right hand, then lower the chest
+## gently and let go. Counts what the dragon heard.
+func _t_pinned() -> void:
+	var placement := {}
+	for p in main.layout.placements:
+		if p.name == &"chest_trap":
+			placement = p
+	var origin: Vector3 = placement.position
+	var chest := _find("chest", origin)
+	var crown := _find("crown", origin)
+	_check(chest != null and crown != null and crown.global_position.distance_to(origin) < 0.4, "found the trap")
+	if chest == null or crown == null:
+		return
+	var heard := [0.0, 0]
+	(main.dragon as Dragon).heard.connect(func(e: NoiseEvent, p: float, d: float) -> void:
+		heard[0] += d
+		if p > 0.0:
+			heard[1] += 1
+		if Run.arg_bool("trace") and d > 0.5:
+			print("  NOISE t=%.2f %s %s loud=%.2f heard=%.2f +%.1f" % [Time.get_ticks_msec() / 1000.0, NoiseEvent.kind_name(e.kind), (e.source as Node).name if is_instance_valid(e.source) else "?", e.loudness, p, d]))
+	var cx := chest.global_transform
+	var crown0 := crown.global_position
+	# Stand at the crown's end of the chest (its -x side), crouched: from there the crown shows under the edge
+	# once that end is up.
+	var front := -cx.basis.x.normalized()
+	_player().debug_crouch = true
+	_place(origin + front * 0.9, crown0)
+	await _wait(1.0)
+	var lid := cx * Vector3(-0.2, 0.47, 0.0)
+	_check(await _grab_at("left", lid, chest), "left grabs the chest lid over the crown")
+	for i in 80:
+		if i < 50:
+			_cam().pitch += 0.006
+		await get_tree().physics_frame
+		if Run.arg_bool("trace") and i % 8 == 0:
+			var h := _hands().left
+			var st := PhysicsServer3D.body_get_direct_state(chest.get_rid())
+			var cs := []
+			for c in st.get_contact_count():
+				cs.append("%s@%s n=%s" % [str(st.get_contact_collider_object(c).name).left(10), chest.to_local(st.get_contact_local_position(c)).snapped(Vector3.ONE * 0.01), st.get_contact_local_normal(c).snapped(Vector3.ONE * 0.1)])
+			var com_w: Vector3 = chest.global_position + st.center_of_mass
+			var tq := (h.grip_point_world() - com_w).cross(h.applied_force)
+			var ctq := Vector3.ZERO
+			var cimp := Vector3.ZERO
+			for c in st.get_contact_count():
+				var imp: Vector3 = st.get_contact_impulse(c) / get_physics_process_delta_time()
+				cimp += imp
+				ctq += (st.get_contact_local_position(c) - com_w).cross(imp)
+			print("  grip_local=%s contacts=%s hand_torque=%s contact_force=%s contact_torque=%s w=%s" % [chest.to_local(h.grip_point_world()).snapped(Vector3.ONE * 0.01), cs.size(), tq.snapped(Vector3.ONE * 0.1), cimp.snapped(Vector3.ONE * 0.1), ctq.snapped(Vector3.ONE * 0.1), chest.angular_velocity.snapped(Vector3.ONE * 0.01)])
+			print("  lift i=%d tilt=%.1f strain=%.2f lin=%.2f F=%s |F|=%.0f grip=%s target=%s chest_v=%s" % [i, rad_to_deg(chest.global_transform.basis.y.angle_to(Vector3.UP)), h.strain, h.lin_load, h.applied_force, h.applied_force.length(), h.grip_point_world(), h.target_pos, chest.linear_velocity])
+	var tilt := rad_to_deg(chest.global_transform.basis.y.angle_to(Vector3.UP))
+	_note("chest_tilt_deg", tilt)
+	_note("left_strain", _hands().left.strain)
+	if Run.arg_bool("trace"): print("  PHASE park+reach t=%.2f" % (Time.get_ticks_msec() / 1000.0))
+	# Park the left hand, reach with the right one toward the crown.
+	_press("right", true)
+	await get_tree().physics_frame
+	_note("left_mode", Hand.Mode.keys()[_hands().left.mode])
+	if Run.arg_bool("trace"):
+		_trace_parked(chest)
+	await _turn_to(crown.global_position + Vector3(0, 0.05, 0) + front * 0.07, 0.8) # its near rim
+	await _wait(0.2)
+	if Run.arg_bool("trace"):
+		var hit := _hands()._ray()
+		print("  ray hits ", hit.get("collider"), " at ", hit.get("position"), "  crown at ", crown.global_position, " chest ", chest)
+		print("  right mode ", Hand.Mode.keys()[_hands().right.mode], " body ", _hands().right.body, "  left ", Hand.Mode.keys()[_hands().left.mode], " gap ", _hands().left.grip_point_world().distance_to(_hands().left.target_pos), " strain ", _hands().left.strain)
+	_check(_hands().right.body == crown, "right hand got the crown")
+	_check(_hands().left.is_gripping() and _hands().left.mode == Hand.Mode.PARKED, "chest still held up, parked")
+	if _hands().right.body == crown:
+		for i in 45:
+			_hands().debug_wheel(-0.01)
+			await _wait(0.04)
+		await _pitch_by(0.12, 0.4)
+		await _wait(0.4)
+	var out := crown.global_position.distance_to(crown0)
+	_note("crown_moved", out)
+	_note("chest_tilt_while_parked_deg", rad_to_deg(chest.global_transform.basis.y.angle_to(Vector3.UP)))
+	_check(out > 0.3, "crown pulled out")
+	if Run.arg_bool("trace"): print("  PHASE put down t=%.2f" % (Time.get_ticks_msec() / 1000.0))
+	# Put the crown down gently, then lower the chest with the left hand and let go.
+	for i in 200:
+		var h := _hands().right
+		if Run.arg_bool("trace") and i % 10 == 0:
+			print("  crown down i=%d crown_y=%.3f grip_y=%.3f target_y=%.3f vy=%.3f" % [i, crown.global_position.y, h.grip_point_world().y, h.target_pos.y, crown.linear_velocity.y])
+		if h.grip_point_world().y - h.target_pos.y > 0.02:
+			break
+		_cam().pitch -= 0.005
+		await get_tree().physics_frame
+	await _wait(0.3)
+	_press("right", false)
+	await _wait(0.5)
+	# The left hand takes the view back from where it is: lower the chest slowly until it rests, then let go.
+	# (Without the crown under it, that end now goes all the way down to the floor.) It rests once the hand's
+	# target is below the grip: the hand no longer carries it.
+	var still := 0
+	for i in 300:
+		_cam().pitch -= 0.002
+		await get_tree().physics_frame
+		var h := _hands().left
+		still = still + 1 if chest.angular_velocity.length() < 0.02 else 0
+		if Run.arg_bool("trace") and i % 3 == 0:
+			print("  lower i=%d tilt=%.1f grip_y=%.3f target_y=%.3f lin=%.2f ang=%.2f F=%s mode=%s chest_vy=%.3f w=%s" % [i, rad_to_deg(chest.global_transform.basis.y.angle_to(Vector3.UP)), h.grip_point_world().y, h.target_pos.y, h.lin_load, h.ang_load, h.applied_force.snapped(Vector3.ONE * 0.1), Hand.Mode.keys()[h.mode], chest.linear_velocity.y, chest.angular_velocity.snapped(Vector3.ONE * 0.01)])
+		if h.grip_point_world().y - h.target_pos.y > 0.03 and still > 10:
+			break
+	await _wait(0.4)
+	if Run.arg_bool("trace"): print("  PHASE let go of chest t=%.2f" % (Time.get_ticks_msec() / 1000.0))
+	_press("left", false)
+	await _wait(1.5)
+	_note("alert_total", heard[0])
+	_note("noises_heard", heard[1])
+	_note("dragon", Dragon.State.keys()[(main.dragon as Dragon).state])
+	_check(heard[0] < 15.0, "done quietly")
+
+
+func _trace_parked(chest: RigidBody3D) -> void:
+	for i in 20:
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var h := _hands().left
+		print("  parked i=%d tilt=%.1f grip=%s target=%s lin=%.2f ang=%.2f sat=%.2f F=%s mode=%s w=%s" % [i * 2, rad_to_deg(chest.global_transform.basis.y.angle_to(Vector3.UP)), h.grip_point_world().snapped(Vector3.ONE * 0.001), h.target_pos.snapped(Vector3.ONE * 0.001), h.lin_load, h.ang_load, h.lin_sat_time, h.applied_force.snapped(Vector3.ONE * 0.1), Hand.Mode.keys()[h.mode], chest.angular_velocity.snapped(Vector3.ONE * 0.01)])
 
 
 ## Noise calibration: things dropped at known distances from the dragon's head.

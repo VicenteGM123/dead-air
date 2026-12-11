@@ -38,11 +38,13 @@ segundo y medio mientras las pilas de tesoros se asientan.
 
 - La mano que pulsaste **la última** es la activa: lo que sostiene sigue a la vista. Mira arriba para levantar.
 - **Pulsar la otra mano aparca la primera**: se queda quieta donde estaba aunque mires a otro lado. Si al pulsar no
-  había nada bajo la mira, la mano sigue buscando mientras mantienes el botón y agarra lo primero que pase por la
-  mira. Así se sostiene una cosa y se trabaja con otra: sujetar el borde de un cofre y sacar lo de debajo, sujetar una
-  pila mientras tiras de una pieza…
+  había nada bajo la mira, la mano sigue buscando mientras mantienes el botón y agarra aquello en lo que **detengas**
+  la mira (pasarla por encima de una pila no agarra nada). Así se sostiene una cosa y se trabaja con otra: levantar
+  una punta de un cofre, pulsar la otra mano, mirar lo que había debajo y sacarlo; sujetar una pila mientras tiras de
+  una pieza…
 - **Las dos manos en el mismo objeto** lo cargan juntas (separadas, no en el mismo punto): así se levanta el cofre o
-  se lleva una bandeja llena de monedas sin que se caigan.
+  se lleva una bandeja llena de monedas sin que se caigan. Para poner la segunda mano en lo que ya sostiene la
+  primera, deja la mira quieta un instante sobre el otro extremo.
 - Lo pesado se retrasa, se balancea y cansa: si tiras demasiado o lo empujas contra algo, **se te resbala**.
 
 ### El dragón
@@ -63,8 +65,9 @@ cd dragon/game
 godot --path . -- seed=42 debug=1
 ```
 
-Pruebas automáticas sin ventana: un bot maneja los controles (aparca manos, levanta el cofre con dos manos, lleva una
-bandeja con monedas, vende una copa, despierta al dragón…) y mide lo que hace la física. Ver la tabla en
+Pruebas automáticas sin ventana: un bot maneja los controles (aparca manos, levanta una punta del cofre con una mano y
+saca con la otra la corona atrapada debajo sin despertar al dragón, levanta el cofre con dos manos, lleva una bandeja
+con monedas, vende una copa, despierta al dragón…) y mide lo que hace la física. Ver la tabla en
 [`docs/DESIGN.md`](docs/DESIGN.md#8-pruebas).
 
 ```sh

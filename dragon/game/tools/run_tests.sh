@@ -7,7 +7,7 @@ GODOT="${GODOT:-godot}"
 SEED="${SEED:-1}"
 TESTS=("$@")
 if [ ${#TESTS[@]} -eq 0 ]; then
-	TESTS=(settle hold heavy park wall tray extract carry quiet noise lose perf)
+	TESTS=(settle hold heavy park wall tray extract pinned carry quiet noise lose perf)
 fi
 fail=0
 for t in "${TESTS[@]}"; do

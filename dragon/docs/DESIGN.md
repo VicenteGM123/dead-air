@@ -61,13 +61,20 @@ El problema: con un solo ratón hay que poder sostener una cosa y trabajar con o
 - **La mano que pulsaste la última es la activa**: lo que sostiene sigue a la vista (mirar arriba = levantar). La
   posición del agarre se guarda en el espacio de la cámara; la orientación, solo respecto a la guiñada, así un objeto
   no se inclina al mirar arriba o abajo.
-- **Pulsar la otra mano aparca la primera**: se queda quieta donde estaba (fija respecto a los pies del enano) aunque
-  mires a otro lado. Si giras más de 70°, el brazo no da para más y se viene contigo.
-- **Mientras mantienes el botón, la mano busca**: si no había nada bajo la mira, agarra lo primero que pase por ella.
-  Así se aparca una mano y se agarra otra cosa en un solo gesto: pulsar el otro botón y girar hacia el objeto.
+- **Pulsar la otra mano aparca la primera**: sostiene el objeto donde **está** en ese momento (fijo respecto a los pies
+  del enano), aunque mires a otro lado. Si la mano tiraba hacia un punto al que no llegaba (levantando una punta de un
+  cofre), se queda con el objeto donde llegó, no con aquel punto, para no resbalar enseguida. Si giras más de 70°, el
+  brazo no da para más y se viene contigo.
+- **Mientras mantienes el botón, la mano busca**: si no había nada bajo la mira al pulsar, agarra aquello en lo que se
+  **detenga** la mira (0,1 s girando la vista a menos de 1,6 rad/s). Pasar la mira por encima de una pila no agarra
+  nada. Así se aparca una mano y se agarra otra cosa en un solo gesto: pulsar el otro botón, girar hacia el objeto y
+  detenerse en él.
 - **Las dos manos en el mismo objeto** (separadas al menos 14 cm) forman un agarre a dos manos: el objeto sigue a la
   vista y lo cargan las dos. Más cerca que eso, la segunda mano sigue buscando (por eso se puede pulsar la otra mano
-  mirando lo que ya sostienes sin que las dos acaben en el mismo punto).
+  mirando lo que ya sostienes sin que las dos acaben en el mismo punto). Buscando, la segunda mano solo agarra lo que
+  sostiene la primera si la mira se queda casi quieta sobre ello un tercio de segundo: al pasar por encima del cofre
+  que sostienes para llegar a lo que hay debajo, no lo agarra por error (convertirlo en un agarre a dos manos haría que
+  siguiera a la vista y se moviera).
 - **Soltar una mano le devuelve la vista a la otra** sin saltos: sigue desde donde está.
 
 Ejemplos que salen solos: sostener la tapa o el borde de un cofre con una mano y sacar algo de debajo con la otra;
@@ -90,14 +97,24 @@ Cada mano son dos restricciones blandas sobre el cuerpo, resueltas a nivel de ve
 El impulso total de cada restricción está limitado: el punto por la **fuerza** de la mano (130 N, y nunca más de
 `masa × 30 m/s²`), la muñeca por su **par** (7 N·m). Ese límite es el peso: lo liviano sigue a la mano al instante, lo
 pesado se retrasa, cuelga y se balancea, y lo muy pesado necesita las dos manos (el cofre de 18 kg pesa 176 N: una mano
-no lo levanta, pero sí lo inclina por un borde; dos manos sí lo levantan). Las dos manos sobre un mismo cuerpo se
+no lo levanta, pero sí lo inclina por un borde casi 40°; dos manos sí lo levantan). Las dos manos sobre un mismo cuerpo se
 resuelven juntas (impulsos secuenciales, 4 iteraciones), así se reparten la carga en vez de pelearse.
 
-- **La muñeca cede** cuando el brazo ya tira con toda su fuerza (y la orientación sostenida se queda donde el objeto
-  fue, sin volver de golpe). Sin esto, al inclinar un cofre por un borde la muñeca peleaba contra la inclinación.
+- **Al límite, la mano tira hacia donde quiere ir.** El impulso exacto de cuerpo libre (`K⁻¹·Δv`) apunta a otro
+  lado cuando el agarre está lejos del centro de masa; limitado, empujaba el cofre de lado y lo sacaba de su apoyo en
+  vez de inclinarlo. Una mano saturada tira en la dirección del cambio de velocidad que busca y, si es sobre todo
+  levantar, casi en vertical.
+- **Una mano sola que no puede ganar cede** (después de 0,2 s seguidos al límite de su fuerza o de su muñeca, para que
+  un giro rápido de la vista no cuente): la orientación sostenida sigue al objeto (una espada agarrada por la punta se
+  inclina; la muñeca no pelea contra el cofre que se inclina o se baja) y, si el objeto se apoya en algo, el brazo
+  también lo sigue de lado. Sigue tirando en vertical (lo demasiado pesado sigue resbalando) y arrastrar sigue
+  funcionando, porque un objeto pesado satura la mano con un hueco de uno o dos centímetros.
+- **De lado, un brazo es blando**: una mano sola sobre algo pesado (más de media fuerza de la mano) que se apoya en otra
+  cosa responde de lado cuatro veces más suave. Agarrado arriba de un cofre que gira sobre su arista de abajo, el
+  agarre se mueve sobre todo de lado; sin esto, la mano lo sujetaba de lado en vez de dejarlo inclinarse o bajar.
 - **Resbalar**: el agarre se suelta si lo sostenido queda a más de 0,5 m de la mano **con la mano al límite de su
-  fuerza** durante 0,35 s (demasiado pesado, atascado, empujado contra una pared), o a más de 1 m pase lo que pase.
-  Girar rápido no hace soltar nada: quedarse atrás por el límite de velocidad no es esfuerzo.
+  fuerza** durante 0,35 s (demasiado pesado, atascado), o a más de 1 m pase lo que pase. Girar rápido no hace soltar
+  nada: quedarse atrás por el límite de velocidad no es esfuerzo.
 - **Cargar pesa**: caminar se hace más lento según la fuerza que hacen las manos (hasta el 45 % de la velocidad).
 - Todo lo ajustable está en `HandConfig` (`data/hands/dwarf_hands.tres`): ahí engancharán las mejoras (guantes de
   fuerza, más alcance, muñeca más firme…).
@@ -107,6 +124,11 @@ resuelven juntas (impulsos secuenciales, 4 iteraciones), así se reparten la car
 Objetivos de velocidad (no muelles rígidos), rigidez menor que 1 por pasada, todo impulso limitado, detección continua de
 colisiones en los tesoros, amortiguación propia de cada tesoro (las monedas no ruedan para siempre). Medido con los bots
 (sección 8): temblor de un objeto sostenido quieto ≈ 0,01 mm, nada atraviesa paredes, nada sale disparado.
+
+Lo que hizo falta corregir al probar con los bots, por si vuelve a aparecer: las espadas apoyadas en diagonal contra
+un travesaño no tenían una postura de reposo estable (ahora están acostadas en un soporte con dos niveles de horquillas);
+la mano aparcada guardaba un objetivo inalcanzable y resbalaba; la mano que buscaba agarraba lo que la mira barría; y
+los tres puntos de "ceder" de arriba.
 
 ## 4. Tesoros (TreasureData)
 
@@ -181,7 +203,7 @@ Calibración actual (bot `noise`, alerta ganada desde 0):
 ## 6. Partida, dinero y derrota
 
 Una partida = una semilla. Las seis pilas de la guarida se reparten con plantillas (puente de bandeja con una copa
-atrapada debajo, pirámide de lingotes, cofre encima de una gema, espadas apoyadas en un soporte, jarrones en una cornisa,
+atrapada debajo, pirámide de lingotes, cofre apoyado en una roca y sobre una corona, espadas acostadas en un soporte, jarrones en una cornisa,
 montón de monedas) en posiciones y giros que cambian con la semilla, más un derrame fijo a la entrada para aprender,
 monedas sueltas y piezas valiosas junto a la cabeza del dragón. Al empezar, las pilas se asientan 1,6 s tras un fundido
 negro con el ruido silenciado, y lo que quedó quieto se pone a dormir (la física no gasta nada en lo que nadie toca).
@@ -211,6 +233,7 @@ botones de las manos, camina) y mide lo que hace la física:
 | `wall` | empujar un lingote sostenido contra una pared: se para y se resbala, nunca la atraviesa ni sale disparado |
 | `tray` | bandeja con 8 monedas llevada con dos manos 3 m: no se cae ninguna |
 | `extract` | sacar la copa atrapada bajo el puente de bandeja sin ruido |
+| `pinned` | **el criterio de éxito**: una mano levanta una punta del cofre (18 kg), se aparca; la otra saca la corona atrapada debajo y la deja en el suelo; se baja el cofre y se suelta. El dragón sigue dormido (alerta total ≈ 7) |
 | `carry` | llevar una copa de la guarida al cajón y venderla: +50 |
 | `quiet` | caminar por la guarida, agachado y sobre monedas |
 | `noise` | la tabla de calibración de la sección 5 |
@@ -228,7 +251,8 @@ escala con el dinero; transporte físico para vender; nada de minijuegos ni QTE;
 simplificado y español.
 
 **Decisiones de implementación de este prototipo (se pueden cambiar):** el esquema de "mano activa / aparcada" para
-manejar dos manos con un ratón; la muñeca que cede; la regla de resbalar; las fórmulas y números de ruido y alerta;
+manejar dos manos con un ratón; buscar agarrando lo que la mira detiene; la mano que cede al límite; la regla de
+resbalar; las fórmulas y números de ruido y alerta;
 los tamaños de las salas; el cajón de venta como tienda.
 
 **Ejemplos o provisionales:** todos los valores y masas de los tesoros, la lista de tesoros, las plantillas de pilas,
