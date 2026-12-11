@@ -424,7 +424,7 @@ def loft_leg(part, name, pts, radii):
         base.z = pc.z - 0.02
         claw(part, base, fw + Vector((0, 0, -0.35)) + side * off * 0.4, 0.095, 0.44, paw_w)
     return dict(start=samples[0]['p'], knee=samples[len(samples) // 2]['p'], end=cap, bones=bone_names, total=total,
-                samples=samples)
+                samples=samples, paw=pc.copy(), paw_fw=fw.copy(), paw_side=side.copy(), paw_top=pc.z + 0.23)
 
 
 def blob(part, c, fw, side, radii, w, mat, uv0=(0, 0)):
@@ -746,6 +746,10 @@ def main():
         bait=[dict(id='crown', position=to_godot(tipq['p'] + tipq['tan'] * 1.2 + tipq['side'] * 0.5)),
               dict(id='goblet', position=to_godot(paw + Vector((0.9, -0.6, 0)))),
               dict(id='gem', position=to_godot(tipq['p'] + tipq['tan'] * 0.9 - tipq['side'] * 1.1))],
+        # The dragon's key lies across the top of its right forepaw (the game adds a flat rest there).
+        key_rest=dict(position=to_godot(Vector((legs['fore_r']['paw'].x, legs['fore_r']['paw'].y,
+                                                 legs['fore_r']['paw_top']))),
+                      forward=to_godot(legs['fore_r']['paw_fw']), size=[0.44, 0.04, 0.5]),
         bones=rig.names(),
         tail_bones=['tail%d' % i for i in range(10)],
         neck_bones=['neck%d' % i for i in range(4)],

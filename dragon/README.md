@@ -1,7 +1,8 @@
 # Don't Wake the Dragon
 
 Roguelike de físicas en primera persona. Eres un enano que entra a la guarida de un dragón dormido, roba tesoros
-**con las manos** (dos manos físicas independientes), los lleva cargando hasta la mazmorra y los vende. Si el dragón
+**con las manos** (dos manos físicas independientes), los lleva cargando hasta la mazmorra y los vende. Para escapar
+hay que quitarle al dragón la llave que tiene sobre la garra y abrir con ella el candado de la reja. Si el dragón
 despierta, pierdes todo lo de la partida y vuelves a empezar.
 
 Godot 4.7 con física Jolt. Los modelos (la gran sala enana, el dragón, los tesoros, los guanteletes y los objetos
@@ -10,15 +11,17 @@ sintetizan al arrancar y cada partida reparte los tesoros con una semilla. El ju
 simplificado; esta documentación, en español.
 
 **Estado: prototipo de la fase 1** (las manos, la física, el ruido y el dragón) **con el arte de la bóveda**: una sala
-enana colosal inundada de oro, con el dragón dormido sobre una montaña de monedas. Sin tienda, mejoras, llave ni menús
-todavía. Diseño técnico y decisiones en [`docs/DESIGN.md`](docs/DESIGN.md).
+enana colosal inundada de oro, con el dragón dormido sobre una montaña de monedas, y la llave para escapar. Sin tienda,
+mejoras ni menús todavía. Diseño técnico y decisiones en [`docs/DESIGN.md`](docs/DESIGN.md).
 
 ## Cómo jugar
 
 **En el navegador:** <https://vicentegm123.github.io/dead-air/dragon/web/> (unos 50 MB la primera vez; Chrome, Edge o
 Firefox de escritorio con aceleración gráfica). Haz clic en la ventana para empezar. En el navegador Godot usa el
 renderizador Compatibility (WebGL 2): sin niebla volumétrica ni oclusión ambiental, y solo el haz de luz proyecta
-sombras, así que se ve más plano que en escritorio.
+sombras. Para que vaya fluido, en el navegador dibuja a la resolución de la página (no a la de la pantalla en
+pantallas de alta densidad), sin antialiasing MSAA, con las partículas en la CPU y como mucho 4 pasos de física por
+fotograma.
 
 **En Godot:**
 
@@ -67,9 +70,20 @@ se rompe, pisar montones de monedas y tocarlo. Su oído no cambia con lo que lle
 
 Para vender, lleva el tesoro hasta el **cajón de madera de la mazmorra**, suéltalo dentro y déjalo quieto un momento.
 
+### La llave y la reja
+
+La reja de la mazmorra está cerrada con una cadena y un **candado**. La llave está **sobre la garra derecha del dragón**,
+en la montaña de oro, bajo el haz de luz: brilla, destella y de ella sube una columna de luz dorada, así que se ve desde
+toda la sala. Quitársela es lo más arriesgado del juego: hay que subir por el oro (los pasos suenan) y levantarla sin
+arrastrarla, porque rozar al dragón es lo más ruidoso que hay. Lleva la llave hasta el candado y tócalo con ella: se
+abre, la reja gira y entra la luz de fuera. Sal por la reja y **escapas** con todo el oro que hayas vendido. El cajón no
+compra la llave.
+
 ## Pruebas y depuración
 
-Argumentos de depuración (después de `--`): `seed=N` (misma guarida cada vez), `debug=1` (panel F3 abierto).
+Argumentos de depuración (después de `--`, o en el navegador en la dirección, como `?seed=3&at=vault&debug=1`):
+`seed=N` (misma guarida cada vez), `debug=1` (panel F3 abierto), `at=vault|dragon|key|gate` (empezar en la bóveda, junto
+al dragón, frente a la llave o frente a la reja).
 
 ```sh
 cd dragon/game

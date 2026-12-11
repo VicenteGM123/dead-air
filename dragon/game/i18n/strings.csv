@@ -1,5 +1,5 @@
 keys,en,es,zh_CN
-HINT_GOAL,"Steal the dragon's treasure and drop it in the crate by the wall. Don't wake it.","Roba el tesoro del dragón y déjalo en el cajón junto a la pared. No lo despiertes.","偷走巨龙的财宝，放进墙边的木箱。别吵醒它。"
+HINT_GOAL,"Steal the dragon's treasure and drop it in the crate by the wall. The key on its paw opens the gate: get away with your gold. Don't wake it.","Roba el tesoro del dragón y déjalo en el cajón junto a la pared. La llave de su garra abre la reja: escapa con tu oro. No lo despiertes.","偷走巨龙的财宝，放进墙边的木箱。它爪上的钥匙能打开铁门：带着金子逃走。别吵醒它。"
 HINT_CONTROLS,"Hold left / right mouse button: left / right hand   ·   Mouse wheel: closer / farther   ·   Hold R: rotate   ·   Ctrl: crouch   ·   F1: controls","Mantén clic izquierdo / derecho: mano izquierda / derecha   ·   Rueda: acercar / alejar   ·   Mantén R: girar   ·   Ctrl: agacharse   ·   F1: controles","按住鼠标左键 / 右键：左手 / 右手   ·   滚轮：拉近 / 推远   ·   按住 R：旋转   ·   Ctrl：蹲下   ·   F1：操作说明"
 CLICK_TO_PLAY,Click to play,Haz clic para jugar,点击开始
 LOST_TITLE,The dragon woke up,El dragón se ha despertado,巨龙醒了
@@ -17,3 +17,8 @@ T_VASE,Vase,Jarrón,花瓶
 T_SWORD,Sword,Espada,宝剑
 T_TRAY,Silver tray,Bandeja de plata,银托盘
 T_SHARD,Shard,Fragmento,碎片
+GATE_LOCKED,Locked. The key lies on the sleeping dragon's paw.,Cerrada con candado. La llave está en la garra del dragón dormido.,锁着。钥匙在熟睡巨龙的爪子上。
+WIN_TITLE,You got away!,¡Escapaste!,你逃出来了！
+WIN_SUB,You walked out with %d gold,Saliste con %d de oro,你带着 %d 金币离开了
+WIN_RETRY,Click to rob it again,Haz clic para volver a robarle,点击再偷一次
+T_KEY,The dragon's key,La llave del dragón,巨龙的钥匙

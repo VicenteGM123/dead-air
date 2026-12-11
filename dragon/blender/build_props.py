@@ -26,10 +26,11 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib  # noqa: E402
 from lib import MeshBuilder, rot_x, rot_y, rot_z, tr, scale  # noqa: E402
-from mathutils import Vector  # noqa: E402
+from mathutils import Matrix, Vector  # noqa: E402
 
 GOLD = 'gold_bright'
 GOLD2 = 'gold'
+IRON_M = 'iron'
 R = lib.rng(23)
 
 
@@ -700,9 +701,315 @@ def g_sleeve():
     return b.build(smooth_angle=50)
 
 
+def torus(b, R, r, mat, xf=None, segs=20, ring=8):
+    """A torus around +Z (major radius R, tube radius r)."""
+    prof = [(R + r * math.cos(math.tau * k / ring), r * math.sin(math.tau * k / ring)) for k in range(ring + 1)]
+    return b.lathe(prof, segs, mat, xf=xf, cap=False)
+
+
+def t_key():
+    """The dragon's key: 42 cm, lying flat (thickness along Z). Bow toward -Y (Godot +Z), bit at +Y. Matches the
+    KEY colliders in treasure_factory.gd: bow disc r 7 cm at y = -0.15, shaft y -0.08 .. 0.2, bit toward +X."""
+    b = MeshBuilder('t_key')
+    # bow: an ornate ring with four spokes and a big ruby in the middle
+    by = -0.15
+    torus(b, 0.058, 0.012, GOLD, xf=tr(0, by, 0), segs=28, ring=8)
+    bead_ring(b, 0.072, 0.0, 0.006, 20, GOLD2, xf=tr(0, by, 0))
+    for k in range(4):
+        a = math.pi / 4 + k * math.pi / 2
+        b.box((0, 0, 0), (0.012, 0.05, 0.012), GOLD2, bevel=0.003,
+              xf=tr(math.cos(a) * 0.033, by + math.sin(a) * 0.033, 0) @ rot_z(a - math.pi / 2))
+    b.lathe([(0.0, -0.011), (0.03, -0.011), (0.032, -0.004), (0.032, 0.004), (0.03, 0.011), (0.0, 0.011)], 24, GOLD2,
+            xf=tr(0, by, 0))
+    gem(b, (0, 0, 0.0), 0.024, 'ruby', xf=tr(0, by, 0.006))
+    gem(b, (0, 0, 0.0), 0.024, 'ruby', xf=tr(0, by, -0.006) @ rot_x(math.pi))
+    # collar and shaft
+    b.cylinder((0, -0.092, 0), (0, 0.2, 0), 0.012, 0.011, 14, GOLD)
+    for y in (-0.085, -0.05, 0.12):
+        b.lathe([(0.011, -0.006), (0.019, -0.004), (0.02, 0.0), (0.019, 0.004), (0.011, 0.006)], 16, GOLD2,
+                xf=tr(0, y, 0) @ rot_x(-math.pi / 2))
+    b.sphere((0, 0.2, 0), (0.013, 0.013, 0.013), GOLD, segs=12, rings=6)
+    # bit: a plate toward +X with two teeth
+    b.box((0.042, 0.172, 0), (0.06, 0.05, 0.012), GOLD, bevel=0.003, segments=2)
+    b.box((0.08, 0.158, 0), (0.022, 0.016, 0.012), GOLD, bevel=0.002)
+    b.box((0.08, 0.188, 0), (0.022, 0.016, 0.012), GOLD, bevel=0.002)
+    return b.build(smooth_angle=40)
+
+
+def padlock_body():
+    """A dwarven padlock, 17 x 19 cm, 7 cm thick: iron with a gilded face and a keyhole on both sides. Origin at the
+    top of the body (where the shackle enters), the faces toward -Y and +Y."""
+    b = MeshBuilder('padlock_body')
+    shape = [(-0.085, -0.19), (0.085, -0.19), (0.085, -0.04), (0.06, 0.0), (-0.06, 0.0), (-0.085, -0.04)]
+    b.prism(shape, -0.035, 0.035, 'iron', bevel=0.008, segments=2, xf=rot_x(math.pi / 2))
+    for sgn in (-1, 1):
+        face = [(x * 0.82, -0.19 + (y + 0.19) * 0.85 - 0.008) for x, y in shape]
+        z0 = -0.041 if sgn > 0 else 0.035   # rot_x(90) maps the extrusion z to -Y
+        b.prism(face, z0, z0 + 0.006, GOLD2, bevel=0.002, xf=rot_x(math.pi / 2))
+        # keyhole: a dark round hole and slot
+        y = -0.1
+        b.cylinder((0, sgn * 0.0425, y), (0, sgn * 0.0445, y), 0.016, 0.016, 14, 'black')
+        b.box((0, sgn * 0.0435, y - 0.025), (0.012, 0.003, 0.04), 'black')
+        for x, yy in ((-0.06, -0.035), (0.06, -0.035), (-0.06, -0.165), (0.06, -0.165)):
+            b.sphere((x, sgn * 0.043, yy), (0.007, 0.004, 0.007), GOLD, segs=8, rings=4)
+    return b.build(smooth_angle=35)
+
+
+def padlock_shackle():
+    """The shackle: a steel U, 9 cm between its legs, legs from z = -0.01 to 0.07, arched on top. Its right leg
+    (x = +0.045) is the hinge the game swings it around when the lock opens."""
+    b = MeshBuilder('padlock_shackle')
+    r = 0.013
+    b.cylinder((-0.045, 0, -0.01), (-0.045, 0, 0.07), r, r, 12, 'steel')
+    b.cylinder((0.045, 0, -0.01), (0.045, 0, 0.07), r, r, 12, 'steel')
+    prev = None
+    for k in range(13):
+        t = math.pi * k / 12
+        p = (math.cos(t) * 0.045, 0.0, 0.07 + math.sin(t) * 0.045)
+        b.sphere(p, (r, r, r), 'steel', segs=10, rings=5)
+        if prev is not None:
+            b.cylinder(prev, p, r, r, 10, 'steel')
+        prev = p
+    return b.build(smooth_angle=60)
+
+
+def gate_chain():
+    """A heavy chain looped around the gate's latch bar and the door post (oval 24 x 9 cm in the horizontal plane,
+    centred at the origin), with the padlock hanging at the front (-Y side) from its lowest links."""
+    b = MeshBuilder('gate_chain')
+    n = 12
+    for k in range(n):
+        t = math.tau * k / n
+        x, y = math.cos(t) * 0.12, math.sin(t) * 0.045
+        tx, ty = -math.sin(t) * 0.12, math.cos(t) * 0.045
+        a = math.atan2(ty, tx)
+        xf = tr(x, y, 0) @ rot_z(a) @ (rot_x(math.pi / 2) if k % 2 else Matrix.Identity(4))
+        torus(b, 0.022, 0.0065, 'iron', xf=xf @ scale(1.45, 0.85, 1.0), segs=12, ring=6)
+    return b.build(smooth_angle=50)
+
+
+def _banner(name, cloth):
+    """A hanging banner 1.8 m wide, 6.4 m long, from a gilded rod at z = 0 down to a swallowtail: gold border, a
+    lozenge emblem with a crowned anvil (no letters), gold tassels. Hangs in the XZ plane, front toward -Y."""
+    b = MeshBuilder(name)
+    w, h = 1.8, 6.4
+    nx, nz = 6, 24
+    # cloth with soft vertical folds, the bottom cut into a swallowtail
+    def pt(u, v):
+        x = (u - 0.5) * w
+        z = -v * h
+        y = 0.05 * math.sin(u * math.tau * 2.0) * (0.3 + 0.7 * v)
+        return (x, y, z)
+    rows = []
+    for j in range(nz + 1):
+        v = j / nz
+        row = []
+        for i in range(nx + 1):
+            u = i / nx
+            vv = v
+            if v > 0.86:   # swallowtail: the middle rises
+                vv = 0.86 + (v - 0.86) * (abs(u - 0.5) * 2.0)
+            row.append(pt(u, vv))
+        rows.append(row)
+    for j in range(nz):
+        for i in range(nx):
+            q = [rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]]
+            b.quad(q, cloth)
+            b.quad(list(reversed([(x, y + 0.012, z) for x, y, z in q])), cloth)
+    # gold border strips (slightly in front)
+    for x in (-w * 0.5 + 0.07, w * 0.5 - 0.07):
+        b.box((x, -0.03, -h * 0.43), (0.08, 0.02, h * 0.84), GOLD2)
+    b.box((0, -0.03, -0.18), (w - 0.06, 0.02, 0.08), GOLD2)
+    # emblem: a gold lozenge frame with a blue/red field and a crowned anvil
+    cz = -2.3
+    lozenge = [(0, -0.62), (0.5, 0), (0, 0.62), (-0.5, 0)]
+    b.prism([(x * 1.0, y) for x, y in lozenge], 0.0, 0.03, GOLD2, bevel=0.01, xf=tr(0, -0.035, cz) @ rot_x(math.pi / 2))
+    b.prism([(x * 0.82, y * 0.82) for x, y in lozenge], 0.0, 0.03, cloth, xf=tr(0, -0.05, cz) @ rot_x(math.pi / 2))
+    anvil = [(-0.26, 0.06), (0.3, 0.06), (0.18, -0.02), (0.1, -0.02), (0.1, -0.16), (0.2, -0.24), (-0.2, -0.24),
+             (-0.1, -0.16), (-0.1, -0.02), (-0.2, -0.02)]
+    b.prism(anvil, 0.0, 0.035, GOLD, bevel=0.008, xf=tr(0, -0.06, cz - 0.05) @ rot_x(math.pi / 2))
+    crown = [(-0.2, 0.1), (0.2, 0.1), (0.24, 0.3), (0.12, 0.2), (0.0, 0.34), (-0.12, 0.2), (-0.24, 0.3)]
+    b.prism(crown, 0.0, 0.035, GOLD, bevel=0.008, xf=tr(0, -0.06, cz + 0.06) @ rot_x(math.pi / 2))
+    # rod with finials, tassels at the tips
+    b.cylinder((-w * 0.5 - 0.12, -0.02, 0.04), (w * 0.5 + 0.12, -0.02, 0.04), 0.035, 0.035, 12, GOLD)
+    for x in (-w * 0.5 - 0.16, w * 0.5 + 0.16):
+        b.sphere((x, -0.02, 0.04), (0.06, 0.06, 0.06), GOLD, segs=12, rings=6)
+    for x in (-w * 0.5, w * 0.5):
+        tz = -h
+        b.cylinder((x, 0.0, tz + 0.02), (x, 0.0, tz - 0.18), 0.03, 0.06, 10, GOLD2)
+    return b.build(smooth_angle=60, merge_dist=0.0005)
+
+
+def banner_blue():
+    return _banner('banner_blue', 'cloth_blue')
+
+
+def banner_red():
+    return _banner('banner_red', 'cloth_red')
+
+
+def chandelier():
+    """A dwarven chandelier, 3.2 m across: two gilded rings on a central stem with 16 + 8 candles. The origin is the
+    top of the stem (where the chain hangs); the lowest ring is 1.9 m below it."""
+    b = MeshBuilder('chandelier')
+    b.cylinder((0, 0, 0), (0, 0, -2.2), 0.05, 0.05, 12, GOLD)
+    b.sphere((0, 0, -2.25), (0.14, 0.14, 0.18), GOLD, segs=16, rings=8)
+    b.sphere((0, 0, -0.9), (0.1, 0.1, 0.12), GOLD, segs=14, rings=7)
+    b.cylinder((0, 0, -2.35), (0, 0, -2.6), 0.06, 0.0, 10, GOLD)
+    for R, z, n in ((1.6, -1.9, 16), (0.85, -1.05, 8)):
+        torus(b, R, 0.04, GOLD, xf=tr(0, 0, z), segs=48, ring=8)
+        bead_ring(b, R, z - 0.05, 0.03, n * 2, GOLD2)
+        for k in range(4):   # arms from the stem
+            a = math.tau * k / 4 + 0.4
+            b.cylinder((0, 0, z + 0.35), (math.cos(a) * R, math.sin(a) * R, z), 0.03, 0.03, 8, GOLD)
+        for k in range(n):
+            a = math.tau * (k + 0.5) / n
+            x, y = math.cos(a) * R, math.sin(a) * R
+            b.cylinder((x, y, z + 0.02), (x, y, z + 0.06), 0.07, 0.07, 10, GOLD2)   # drip cup
+            b.cylinder((x, y, z + 0.06), (x, y, z + 0.32), 0.035, 0.033, 8, 'candle')
+            b.sphere((x, y, z + 0.38), (0.028, 0.028, 0.06), 'lamp_glow', segs=8, rings=4)
+    return b.build(smooth_angle=50)
+
+
+def chain_long():
+    """A plain hanging chain, 1 m long toward -Z from the origin (the game stretches it to the ceiling)."""
+    b = MeshBuilder('chain_long')
+    b.cylinder((0, 0, 0), (0, 0, -1.0), 0.03, 0.03, 8, GOLD2)
+    return b.build(smooth_angle=50)
+
+
+WOOD, WOOD_D = 'wood', 'wood_dark'
+
+
+def wheel_chandelier():
+    """A medieval cartwheel chandelier, 3.2 m across: an oak wheel bound in iron with 16 candles on its rim, hung by
+    four chains from a ring at the origin (the wheel is 1.8 m below it)."""
+    b = MeshBuilder('wheel_chandelier')
+    zr = -1.8
+    R = 1.55
+    # rim: a rectangular wooden ring, iron tyre around it
+    b.lathe([(R - 0.12, zr - 0.09), (R + 0.06, zr - 0.09), (R + 0.06, zr + 0.09), (R - 0.12, zr + 0.09), (R - 0.12, zr - 0.09)],
+            40, WOOD, cap=False)
+    b.lathe([(R + 0.06, zr - 0.06), (R + 0.085, zr - 0.06), (R + 0.085, zr + 0.06), (R + 0.06, zr + 0.06)], 40, IRON_M, cap=False)
+    # hub and eight spokes
+    b.cylinder((0, 0, zr - 0.18), (0, 0, zr + 0.18), 0.22, 0.22, 16, WOOD)
+    b.cylinder((0, 0, zr - 0.2), (0, 0, zr + 0.2), 0.12, 0.12, 12, IRON_M)
+    for k in range(8):
+        a = math.tau * k / 8
+        b.box((0, 0, 0), (R - 0.3, 0.1, 0.1), WOOD, bevel=0.015,
+              xf=tr(math.cos(a) * (R * 0.5 + 0.05), math.sin(a) * (R * 0.5 + 0.05), zr) @ rot_z(a))
+    # candles on iron cups along the rim
+    for k in range(16):
+        a = math.tau * (k + 0.5) / 16
+        x, y = math.cos(a) * (R - 0.03), math.sin(a) * (R - 0.03)
+        b.cylinder((x, y, zr + 0.09), (x, y, zr + 0.13), 0.075, 0.075, 10, IRON_M)
+        b.cylinder((x, y, zr + 0.13), (x, y, zr + 0.13 + 0.22 + (k % 3) * 0.05), 0.038, 0.036, 8, 'candle')
+        b.sphere((x, y, zr + 0.13 + 0.28 + (k % 3) * 0.05), (0.03, 0.03, 0.065), 'lamp_glow', segs=8, rings=4)
+    # four chains up to the ring at the origin
+    torus(b, 0.12, 0.025, IRON_M, segs=16, ring=6)
+    for k in range(4):
+        a = math.tau * k / 4 + math.pi / 8
+        b.cylinder((math.cos(a) * 0.1, math.sin(a) * 0.1, 0.0), (math.cos(a) * (R - 0.05), math.sin(a) * (R - 0.05), zr + 0.09),
+                   0.018, 0.018, 6, IRON_M)
+    return b.build(smooth_angle=45)
+
+
+def truss():
+    """An oak roof truss across the nave, 15 m (x -7.5 .. 7.5, into the pillars): a tie beam at z = 0, two rafters
+    rising to a king post 2.4 m up, struts, iron straps and bolts."""
+    b = MeshBuilder('truss')
+    L, Hk = 15.0, 2.4
+    b.box((0, 0, 0), (L, 0.5, 0.62), WOOD_D, bevel=0.04)
+    b.box((0, 0, Hk / 2 + 0.2), (0.48, 0.46, Hk + 0.4), WOOD_D, bevel=0.04)
+    for sx in (-1, 1):
+        a = math.atan2(Hk, L / 2)
+        length = math.hypot(L / 2, Hk)
+        b.box((0, 0, 0), (length, 0.42, 0.5), WOOD_D, bevel=0.04,
+              xf=tr(sx * L / 4, 0, Hk / 2 + 0.15) @ rot_y(sx * a))
+        # struts from the king post foot to the rafters
+        b.box((0, 0, 0), (2.6, 0.32, 0.34), WOOD_D, bevel=0.03, xf=tr(sx * 1.0, 0, 0.9) @ rot_y(-sx * 0.75))
+        # iron straps where the rafters meet the tie beam, and on the joints
+        for x in (sx * (L / 2 - 0.6), sx * 1.6):
+            b.box((x, 0, 0), (0.14, 0.56, 0.7), IRON_M)
+            for yy in (-0.29, 0.29):
+                b.sphere((x, yy, 0.18), (0.045, 0.03, 0.045), IRON_M, segs=8, rings=4)
+                b.sphere((x, yy, -0.18), (0.045, 0.03, 0.045), IRON_M, segs=8, rings=4)
+        # a carved corbel under each end
+        b.prism([(0, 0), (1.1, 0), (0.25, -0.9), (0, -0.9)], -0.22, 0.22, WOOD_D, bevel=0.03,
+                xf=tr(sx * L / 2, 0, -0.31) @ rot_x(math.pi / 2) @ scale(-sx, 1, 1))
+    b.box((0, 0, Hk + 0.4), (0.6, 0.6, 0.12), IRON_M)
+    return b.build(smooth_angle=30)
+
+
+def barrel():
+    """An oak barrel, 0.95 m tall, on its end (origin at the bottom centre), three iron hoops."""
+    b = MeshBuilder('barrel')
+    prof = [(0.0, 0.0), (0.3, 0.0)]
+    for k in range(9):
+        z = 0.95 * k / 8
+        prof.append((0.3 + 0.07 * math.sin(math.pi * k / 8), z))
+    prof += [(0.0, 0.95)]
+    b.lathe(prof, 20, WOOD)
+    for z in (0.12, 0.475, 0.83):
+        r = 0.3 + 0.07 * math.sin(math.pi * z / 0.95) + 0.008
+        b.lathe([(r, z - 0.035), (r + 0.006, z - 0.03), (r + 0.006, z + 0.03), (r, z + 0.035)], 20, IRON_M, cap=False)
+    b.cylinder((0, 0, 0.95), (0, 0, 0.965), 0.27, 0.27, 20, WOOD_D)
+    return b.build(smooth_angle=40)
+
+
+def crate():
+    """A planked crate 0.8 m, iron corners (origin at the bottom centre)."""
+    b = MeshBuilder('crate')
+    S = 0.8
+    b.box((0, 0, S / 2), (S - 0.04, S - 0.04, S - 0.04), WOOD)
+    for k in range(4):   # planks: grooves on the sides
+        z = 0.1 + k * 0.2
+        for ax in range(2):
+            size = (S, S + 0.004, 0.02) if ax == 0 else (S + 0.004, S, 0.02)
+            b.box((0, 0, z), size, WOOD_D)
+    for x in (-1, 1):   # edge battens and iron corners
+        for y in (-1, 1):
+            b.box((x * (S / 2 - 0.04), y * (S / 2 - 0.04), S / 2), (0.1, 0.1, S), WOOD_D, bevel=0.01)
+            b.box((x * (S / 2 - 0.02), y * (S / 2 - 0.02), S - 0.06), (0.06, 0.06, 0.12), IRON_M)
+            b.box((x * (S / 2 - 0.02), y * (S / 2 - 0.02), 0.06), (0.06, 0.06, 0.12), IRON_M)
+    for x in (-1, 1):
+        b.box((0, x * (S / 2 - 0.04), S - 0.02), (S, 0.12, 0.06), WOOD_D)
+    return b.build(smooth_angle=30)
+
+
+def mine_cart():
+    """A dwarven ore cart full of gold, 1.4 m long, on four iron wheels (origin at the bottom centre, long along X)."""
+    b = MeshBuilder('mine_cart')
+    L, Wd, Hc = 1.4, 0.9, 0.62
+    # tapered wooden tub
+    b.frustum((0, 0, 0.25), (L - 0.2, Wd - 0.15), (L, Wd), Hc, WOOD, bevel=0.03)
+    for x in (-L / 2 + 0.1, 0.0, L / 2 - 0.1):
+        b.box((x, 0, 0.25 + Hc / 2), (0.07, Wd + 0.04, Hc + 0.02), IRON_M)
+    b.box((0, 0, 0.25 + Hc - 0.02), (L + 0.03, Wd + 0.03, 0.06), IRON_M)
+    # heaped gold
+    b.sphere((0, 0, 0.25 + Hc - 0.05), (L * 0.46, Wd * 0.44, 0.24), 'gold_coins', segs=18, rings=8)
+    for x in (-L / 2 + 0.25, L / 2 - 0.25):
+        for y in (-1, 1):
+            b.cylinder((x, y * (Wd / 2 - 0.02), 0.2), (x, y * (Wd / 2 + 0.06), 0.2), 0.2, 0.2, 14, IRON_M)
+            b.cylinder((x, y * (Wd / 2 + 0.06), 0.2), (x, y * (Wd / 2 + 0.08), 0.2), 0.07, 0.07, 10, WOOD_D)
+    return b.build(smooth_angle=35)
+
+
+def ladder():
+    """A 4 m wooden ladder leaning back (origin at its feet; it rises toward +Z and leans toward +Y)."""
+    b = MeshBuilder('ladder')
+    Hl, Wl, lean = 4.0, 0.55, 0.9
+    for x in (-Wl / 2, Wl / 2):
+        b.cylinder((x, 0, 0), (x, lean, Hl), 0.045, 0.04, 8, WOOD)
+    for k in range(12):
+        t = (k + 0.6) / 12.5
+        b.cylinder((-Wl / 2, lean * t, Hl * t), (Wl / 2, lean * t, Hl * t), 0.025, 0.025, 6, WOOD_D)
+    return b.build(smooth_angle=40)
+
+
 def main():
     lib.reset_scene()
-    for f in (g_palm, g_cuff, g_finger, g_thumb, g_bracer, g_sleeve, t_coin, t_goblet, t_ingot, t_gem, t_crown, t_chest, t_vase, t_sword, t_tray,
+    for f in (g_palm, g_cuff, g_finger, g_thumb, g_bracer, g_sleeve, t_key, padlock_body, padlock_shackle, gate_chain, banner_blue, banner_red, chandelier, chain_long, wheel_chandelier, truss, barrel, crate, mine_cart, ladder, t_coin, t_goblet, t_ingot, t_gem, t_crown, t_chest, t_vase, t_sword, t_tray,
               shield, helmet, plate, candelabra, urn, coin_stacks, chest_open, sword_stuck, axe, goblet_tipped,
               gem_cluster, jar_spill, statuette, harp):
         ob = f()

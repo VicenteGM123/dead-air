@@ -26,7 +26,7 @@ func _physics_process(dt: float) -> void:
 	var inside := {}
 	for b in get_overlapping_bodies():
 		var t := b as Treasure
-		if t == null or t.sold or t.held > 0:
+		if t == null or t.sold or t.held > 0 or not t.data.sellable:
 			continue
 		inside[t] = true
 		if t.linear_velocity.length() < STILL_SPEED or t.sleeping:

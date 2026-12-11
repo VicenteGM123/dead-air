@@ -234,7 +234,7 @@ def wall(name, niche):
             b.prism(door_ring(w + grow * 2, h + grow, w + (grow - 0.6) * 2 if k < 2 else w, h + grow - 0.6 if k < 2 else h),
                     0.0, d, mat, bevel=0.05, xf=tr(cx, 0.02, z0) @ rot_x(math.pi / 2))
         # the dark panel and its relief
-        b.prism(door_shape(w, h), 0.0, 0.17, DARK, xf=tr(cx, 0.02, z0) @ rot_x(math.pi / 2))
+        b.prism(door_shape(w, h), 0.0, 0.17, 'paint_blue', xf=tr(cx, 0.02, z0) @ rot_x(math.pi / 2))
         base = tr(cx, -0.15, z0)
         # mountain: three stepped triangles
         for i, (pw, ph) in enumerate([(3.6, 3.2), (2.6, 2.5), (1.6, 1.7)]):
@@ -256,12 +256,14 @@ def wall(name, niche):
 
 def ceiling_tile():
     b = MeshBuilder('ceiling_tile')
-    b.box((0, 0, 0.6), (10.0, 10.0, 1.2), DARK)
+    b.box((0, 0, 0.6), (10.0, 10.0, 1.2), 'ceiling_sky')   # deep blue with gold stars in every coffer
     for i in range(2):
         for j in range(2):
             cx, cy = -2.5 + i * 5, -2.5 + j * 5
-            for k, (w, d) in enumerate([(4.6, 0.25), (3.6, 0.25), (2.6, 0.3)]):
-                b.box((cx, cy, -d * (k + 0.5)), (w, w, d), TRIM if k % 2 == 0 else STONE, bevel=0.06)
+            # A stepped frame around a deep blue starry panel, a gold rosette in the middle.
+            for k, (w, d) in enumerate([(4.6, 0.25), (3.9, 0.25), (3.4, 0.3)]):
+                b.box((cx, cy, -d * (k + 0.5)), (w, w, d), TRIM if k == 0 else (GOLD if k == 1 else 'ceiling_sky'),
+                      bevel=0.06 if k != 1 else 0.03)
             b.box((cx, cy, -0.95), (0.7, 0.7, 0.12), GOLD, bevel=0.03, xf=None)
     for k in (-5.0, 0.0, 5.0):
         b.box((k, 0, -0.5), (0.9, 10.0, 1.0), TRIM, bevel=0.06)
@@ -365,7 +367,16 @@ def great_door():
     # Door leaves (closed) with geometric gold inlay.
     sh = W * 0.22
     leaf = [(-W / 2, 0), (W / 2, 0), (W / 2, H - sh), (sh * 0.8, H), (-sh * 0.8, H), (-W / 2, H - sh)]
-    b.prism(leaf, 0.0, 0.6, DARK, xf=tr(0, 0.5, 0) @ rot_x(math.pi / 2))
+    b.prism(leaf, 0.0, 0.6, 'wood_dark', xf=tr(0, 0.5, 0) @ rot_x(math.pi / 2))
+    # Oak planks (grooves) and black iron straps with rivets across both leaves.
+    for k in range(1, 10):
+        x = -W / 2 + k * W / 10
+        top = H if abs(x) < sh * 0.8 else H - sh + (W / 2 - abs(x)) * (sh / (W / 2 - sh * 0.8))
+        b.box((x, -0.11, top / 2), (0.05, 0.04, top - 0.05), 'black')
+    for z in (1.2, 9.8):
+        b.box((0, -0.16, z), (W - 0.1, 0.1, 0.42), IRON, bevel=0.03)
+        for k in range(17):
+            b.sphere((-W / 2 + 0.35 + k * (W - 0.7) / 16, -0.22, z), (0.06, 0.05, 0.06), IRON, segs=8, rings=4)
     base = tr(0, -0.12, 0) @ rot_x(math.pi / 2)
     b.prism([(-0.06, 0.0), (0.06, 0.0), (0.06, H - 0.1), (-0.06, H - 0.1)], 0.0, 0.1, GOLD, xf=base)  # the seam
     for k, (rw, rh) in enumerate([(6.4, 8.0), (4.6, 5.8), (2.8, 3.6), (1.2, 1.6)]):

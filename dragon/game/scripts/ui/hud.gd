@@ -63,6 +63,7 @@ func setup(p_hands: HandsController, p_dragon: Dragon, p_player: Player, p_layou
 	Run.money_changed.connect(_on_money)
 	Run.treasure_sold.connect(_on_sold)
 	Run.run_lost.connect(_on_lost)
+	Run.run_escaped.connect(_on_escaped)
 
 
 func _label(size: int, color: Color) -> Label:
@@ -72,6 +73,9 @@ func _label(size: int, color: Color) -> Label:
 	l.add_theme_color_override(&"font_shadow_color", SHADOW)
 	l.add_theme_constant_override(&"shadow_offset_x", 1)
 	l.add_theme_constant_override(&"shadow_offset_y", 2)
+	# A dark outline keeps the text readable over the bright gold.
+	l.add_theme_color_override(&"font_outline_color", Color(0.08, 0.05, 0.03, 0.85))
+	l.add_theme_constant_override(&"outline_size", maxi(4, size / 4))
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(l)
 	return l
@@ -122,7 +126,7 @@ func _process(delta: float) -> void:
 	_hover.size = Vector2(500, 30)
 	_hover.position = Vector2(vs.x * 0.5 - 250, vs.y * 0.5 + 26)
 	# Controls hint.
-	_hint.visible = _hint_time > 0.0 and Run.phase != Run.Phase.LOST
+	_hint.visible = _hint_time > 0.0 and not Run.is_over()
 	_hint.modulate.a = clampf(_hint_time / 1.5, 0.0, 1.0)
 	_hint.text = tr("HINT_GOAL") + "\n" + tr("HINT_CONTROLS")
 	_hint.size = Vector2(minf(vs.x - 80, 1100), 60)
@@ -134,6 +138,8 @@ func _process(delta: float) -> void:
 		_center.text = ""
 	elif Run.is_playing() and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not Run.args.has("shots"):
 		_center.text = tr("CLICK_TO_PLAY")
+	elif Run.is_playing() and _near_locked_gate():
+		_center.text = tr("GATE_LOCKED")
 	else:
 		_center.text = ""
 	_update_lost(delta, vs)
@@ -150,8 +156,17 @@ func _process(delta: float) -> void:
 	_canvas.queue_redraw()
 
 
+## Standing at the gate while it is still locked: the HUD says where the key is.
+func _near_locked_gate() -> bool:
+	var gate := get_tree().get_first_node_in_group(&"gate") as Node3D
+	if gate == null or player == null or gate.get(&"unlocked"):
+		return false
+	var lock_pos: Vector3 = gate.get(&"lock_position")
+	return player.global_position.distance_to(Vector3(lock_pos.x, player.global_position.y, lock_pos.z)) < 1.6
+
+
 func _update_lost(delta: float, vs: Vector2) -> void:
-	if Run.phase != Run.Phase.LOST:
+	if not Run.is_over():
 		_lost.visible = false
 		return
 	_lost.visible = true
@@ -167,7 +182,7 @@ func _update_lost(delta: float, vs: Vector2) -> void:
 
 
 func can_restart() -> bool:
-	return Run.phase == Run.Phase.LOST and (_lost as ColorRect).color.a > 0.6
+	return Run.is_over() and (_lost as ColorRect).color.a > 0.6
 
 
 func _on_money(_money_now: int, _delta: int) -> void:
@@ -179,8 +194,17 @@ func _on_sold(value: int, _pos: Vector3, name_key: String) -> void:
 
 
 func _on_lost(money_lost: int) -> void:
+	(_lost as ColorRect).color = Color(0.03, 0.01, 0.0, 0.0)
+	_lost_title.add_theme_color_override(&"font_color", Color(1.0, 0.72, 0.4))
 	_lost_title.text = tr("LOST_TITLE")
 	_lost_sub.text = tr("LOST_SUB") % money_lost + "\n" + tr("LOST_RETRY")
+
+
+func _on_escaped(money: int) -> void:
+	(_lost as ColorRect).color = Color(0.05, 0.09, 0.2, 0.0)
+	_lost_title.add_theme_color_override(&"font_color", GOLD)
+	_lost_title.text = tr("WIN_TITLE")
+	_lost_sub.text = tr("WIN_SUB") % money + "\n" + tr("WIN_RETRY")
 
 
 func _debug_text() -> String:
@@ -220,7 +244,7 @@ class _HudCanvas extends Control:
 		var vs := size
 		var c := vs * 0.5
 		var hover := hud.hands.hover_body != null and Run.is_playing()
-		if Run.phase != Run.Phase.LOST:
+		if not Run.is_over():
 			if hover:
 				draw_arc(c, 10.0, 0.0, TAU, 28, Color(1, 1, 1, 0.85), 2.0, true)
 			else:

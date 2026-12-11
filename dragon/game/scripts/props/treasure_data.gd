@@ -4,7 +4,7 @@ extends Resource
 ## .tres in data/treasures/ (and, if it needs a new silhouette, a Shape in TreasureFactory). No gameplay system
 ## special-cases treasure kinds: the challenge each one poses comes from its mass, size, shape and material.
 
-enum Shape { COIN, GOBLET, INGOT, GEM, CROWN, CHEST, VASE, SWORD, TRAY, SHARD }
+enum Shape { COIN, GOBLET, INGOT, GEM, CROWN, CHEST, VASE, SWORD, TRAY, SHARD, KEY }
 enum Rarity { COMMON, UNCOMMON, RARE, EPIC, LEGENDARY }
 
 @export var id: StringName = &""
@@ -12,6 +12,10 @@ enum Rarity { COMMON, UNCOMMON, RARE, EPIC, LEGENDARY }
 @export var name_key := ""
 ## Money paid when sold in the dungeon.
 @export var value := 1
+## False for things the crate does not buy (the key).
+@export var sellable := true
+## Touching the gate's padlock with it opens the gate (the dragon's key).
+@export var opens_gate := false
 ## Kilograms.
 @export var mass := 0.1
 @export var shape := Shape.COIN

@@ -30,6 +30,9 @@ static func build() -> Dictionary:
 	b[&"grab"] = _variants(2, func(): return _squeeze(rng, 0.07))
 	b[&"release"] = _variants(2, func(): return _squeeze(rng, 0.05))
 	b[&"sell"] = [_wav(_sell(rng))]
+	# The padlock springing open (two clacks) and the gate swinging on its old hinges.
+	b[&"unlock"] = [_wav(_mix(_modal(rng, 2100.0, [1.0, 2.6, 4.1], [1.0, 0.5, 0.3], 0.05, 0.6, 0.7), _modal(rng, 760.0, [1.0, 2.4, 3.9], [1.0, 0.5, 0.25], 0.3, 0.6, 0.4), 0.8))]
+	b[&"gate"] = [_wav(_mix(_scrape(rng, 260.0, 1.6), _modal(rng, 170.0, [1.0, 2.1, 3.3], [1.0, 0.5, 0.3], 0.7, 1.6, 0.1), 0.6))]
 	b[&"snore"] = [_wav(_snore(rng), true)]
 	b[&"breath"] = [_wav(_breath(rng), true)]
 	b[&"snort"] = [_wav(_snort(rng))]

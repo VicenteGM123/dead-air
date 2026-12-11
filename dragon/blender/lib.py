@@ -216,6 +216,11 @@ class MeshBuilder:
         xf = Matrix.Translation(V(center)) @ Matrix.Diagonal((radii[0], radii[1], radii[2], 1.0))
         return self.lathe(prof, segs, mat, xf=xf, color=color)
 
+    def quad(self, points, mat, color=None):
+        """One face from 3 or 4 points (counter-clockwise seen from the front)."""
+        verts = [self.bm.verts.new(p) for p in points]
+        return self._finish_faces([self.bm.faces.new(verts)], mat, color)
+
     def hull(self, points, mat, color=None):
         verts = [self.bm.verts.new(p) for p in points]
         res = bmesh.ops.convex_hull(self.bm, input=verts)

@@ -5,12 +5,13 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
-uniform vec3 scale_dark : source_color = vec3(0.2, 0.035, 0.03);
-uniform vec3 scale_light : source_color = vec3(0.55, 0.1, 0.055);
-uniform vec3 scale_edge : source_color = vec3(0.92, 0.5, 0.2);
-uniform vec3 belly_color : source_color = vec3(0.8, 0.56, 0.24);
+uniform vec3 scale_dark : source_color = vec3(0.36, 0.065, 0.045);
+uniform vec3 scale_light : source_color = vec3(0.78, 0.16, 0.07);
+uniform vec3 scale_edge : source_color = vec3(1.0, 0.62, 0.26);
+uniform vec3 belly_color : source_color = vec3(0.95, 0.7, 0.34);
 uniform float scale_len = 0.17;
 uniform float glow = 0.0;
+uniform float rim_strength = 0.35;
 uniform vec3 glow_color : source_color = vec3(1.0, 0.42, 0.08);
 uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
 
@@ -101,4 +102,7 @@ void fragment() {
 	// The fire inside: glowing seams between the belly plates (and faintly between scales).
 	float seam = mix((1.0 - sc.z) * 0.3, crack, belly);
 	EMISSION = glow_color * glow * (seam * 3.0 + belly * 0.25);
+	// A soft warm rim (storybook lighting): the silhouette reads against the gold even in shadow.
+	float rim = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
+	EMISSION += mix(scale_light, belly_color, 0.4) * rim * rim_strength;
 }

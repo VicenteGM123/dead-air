@@ -3,18 +3,20 @@ extends Node
 ##
 ## Everything here resets when a run is lost: there is no meta-progression yet (design doc, "Pending decisions").
 ## Debug arguments after "--" on the command line are parsed into `args`
-## (e.g. `godot --path dragon/game -- seed=42 debug=1`).
+## (e.g. `godot --path dragon/game -- seed=42 debug=1`); in the browser, from the address (`?seed=42&debug=1`).
 
 signal run_started(run_seed: int)
 signal money_changed(money: int, delta: int)
 signal treasure_sold(value: int, position: Vector3, name_key: String)
 signal phase_changed(phase: int)
 signal run_lost(money_lost: int)
+signal run_escaped(money: int)
 
 enum Phase {
 	SETTLING, ## The level was just built: physics settles behind the fade, noise is muted.
 	PLAYING,
 	LOST, ## The dragon woke up. Waiting for the player to restart.
+	ESCAPED, ## The dwarf opened the gate with the dragon's key and got away. Waiting for the player to play again.
 }
 
 var args := {}
@@ -31,7 +33,14 @@ var _fixed_seed := -1
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for a in OS.get_cmdline_user_args():
+	var raw := Array(OS.get_cmdline_user_args())
+	# In the browser the same arguments come from the page address: .../dragon/web/?seed=3&at=vault&debug=1
+	if OS.has_feature("web"):
+		var q: Variant = JavaScriptBridge.eval("window.location.search", true)
+		if q is String and (q as String).length() > 1:
+			for part in (q as String).substr(1).split("&", false):
+				raw.append(part.uri_decode())
+	for a: String in raw:
 		var kv := a.split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	if args.has("seed"):
@@ -78,6 +87,19 @@ func lose() -> void:
 		return
 	set_phase(Phase.LOST)
 	run_lost.emit(money)
+
+
+## The dwarf walked out through the unlocked gate: the run is won with everything sold so far.
+func escape() -> void:
+	if phase != Phase.PLAYING:
+		return
+	set_phase(Phase.ESCAPED)
+	run_escaped.emit(money)
+
+
+## The run is over (lost or escaped): the end card waits for a click to start a new one.
+func is_over() -> bool:
+	return phase == Phase.LOST or phase == Phase.ESCAPED
 
 
 func restart() -> void:

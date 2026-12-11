@@ -11,8 +11,11 @@ manos físicas, llevar tesoros a la mazmorra, venderlos, despertar al dragón, p
 **Arte de la bóveda: hecho** (sección 10). Una sala enana colosal inundada de monedas, el dragón con esqueleto sobre
 una montaña de oro, tesoros y guanteletes modelados, luz de braseros y un haz frío sobre el dragón.
 
-Lo que no está, a propósito (fases siguientes): tienda, mejoras, llave y huida, menús, guardado, animaciones del
-enano y generación procedural avanzada.
+**La llave y la huida: hechas** (sección 6). La llave está sobre la garra del dragón y abre el candado de la reja;
+cruzar la reja gana la partida.
+
+Lo que no está, a propósito (fases siguientes): tienda, mejoras, menús, guardado, animaciones del enano y generación
+procedural avanzada.
 
 ## 2. Arquitectura
 
@@ -227,6 +230,14 @@ negro con el ruido silenciado, y lo que quedó quieto se pone a dormir (la físi
 Si el dragón despierta, se pierde todo lo de la partida y se vuelve a empezar con otra semilla. Todavía no hay
 nada que sobreviva a una derrota.
 
+**Escapar** gana la partida. La llave (`data/treasures/key.tres`: un tesoro más, de 1,5 kg, que no se vende y abre la
+reja) descansa sobre la garra derecha del dragón, en un apoyo plano que forma parte de su cuerpo: levantarla limpia no
+suena, arrastrarla es rozar al dragón (×2,5). Brilla, destella y marca su sitio con una columna de luz que se apaga en
+cuanto se la toca (`scripts/props/key_glow.gd`). La reja (`scripts/world/gate.gd`) está cerrada con cadena y candado; si
+la llave toca el candado, el arco salta, candado y cadena caen, la reja gira (es un `AnimatableBody3D`, empuja lo que
+tenga delante) y entra la luz del día. Cruzarla pasa la partida a `ESCAPED` y la pantalla final dice cuánto oro te
+llevas. Cerca de la reja cerrada, el HUD dice dónde está la llave.
+
 ## 7. Rendimiento
 
 - Los tesoros duermen en cuanto se quedan quietos; los montones grandes de monedas son decorado (MultiMesh, sin física)
@@ -257,6 +268,8 @@ botones de las manos, camina) y mide lo que hace la física:
 | `extract` | sacar la copa atrapada bajo el puente de bandeja sin ruido |
 | `pinned` | **el criterio de éxito**: una mano levanta una punta del cofre (18 kg), se aparca; la otra saca la corona atrapada debajo y la deja en el suelo; se baja el cofre y se suelta. El dragón sigue dormido (alerta total ≈ 8) |
 | `carry` | llevar una copa de la guarida al cajón y venderla: +50 |
+| `key` | la llave queda quieta sobre la garra al asentarse, brilla, no suena, y el cajón no la compra |
+| `escape` | la llave toca el candado: salta, la reja se abre del todo y al cruzarla la partida se gana con el oro vendido |
 | `quiet` | bajar del rellano por la escalera y cruzar la calzada (silencio), agachado más cerca (silencio), meterse en el oro (suena) y volver a subir a la piedra |
 | `noise` | la tabla de calibración de la sección 5 (y que la distancia amortigua, lo pesado suena más, la cascada mucho más) |
 | `lose` | despertar al dragón pierde la partida; reiniciar empieza otra con 0 monedas |
@@ -284,7 +297,7 @@ son definitivos en estilo pero se pueden rehacer en cualquier momento: son scrip
 **Pendiente de decidir:**
 
 - Cómo se justifica la tienda (quién compra en la mazmorra) y cómo se ve.
-- Dónde está la llave, cómo se roba y qué pasa al escapar.
+- Qué se gana al escapar más allá de la partida (ahora solo la pantalla final con el oro vendido).
 - Si algo sobrevive a una derrota (metaprogresión) o el reinicio es total.
 - Qué mejoras hay y qué tocan (la estructura `HandConfig` ya está pensada para ellas).
 - Si el ronquido del dragón debería tapar parte del ruido (idea, no implementada: daría un ritmo para hacer lo ruidoso
@@ -295,8 +308,11 @@ son definitivos en estilo pero se pueden rehacer en cualquier momento: son scrip
 
 ## 10. Arte y escenario (Art)
 
-Referencia de estilo: estilizado y cálido, de formas claras y detalle pintado en los shaders, no fotorrealista. La sala
-es enana (de piedra tallada, geometría de rombos y runas sin texto) y el oro llena todo. No hay texto en ninguna
+Referencia de estilo: de cuento, luminoso y saturado (inspirado en *Librarian: Tidy Up the Arcane Library!*, sin copiar
+nada): luz cálida de fuego y velas contra sombras azules que nunca llegan al negro, techo azul con estrellas doradas,
+estandartes azules y rojos, piedra clara de color arena, oro que brilla aunque no le dé una lámpara y un resplandor
+suave en todo lo que emite luz. Formas claras y detalle pintado en los shaders, no fotorrealista. La sala es enana
+(de piedra tallada, geometría de rombos y runas sin texto) y el oro llena todo. No hay texto en ninguna
 textura: lo que se lee está en la interfaz y se traduce.
 
 ### Cómo se hace
@@ -321,8 +337,13 @@ puerta al fondo, detrás de la montaña de oro donde duerme el dragón. El enano
   las calzadas. El shader dibuja monedas, destellos y huecos; un MultiMesh siembra objetos medio hundidos (escudos,
   yelmos, candelabros, cofres abiertos, espadas clavadas, gemas, estatuillas…), siempre lejos de los caminos y del
   dragón. Los tesoros físicos caen y descansan sobre la misma altura que se ve.
-- **La luz**: braseros y antorchas cálidos, unas luces de relleno doradas sobre el oro, niebla volumétrica y un haz
-  frío desde una grieta del techo sobre la cabeza del dragón, para que el dragón destaque sobre el oro.
+- **La luz**: braseros cálidos, dos grandes lámparas de velas colgadas sobre la nave, faroles en las naves laterales,
+  luces de relleno doradas sobre el oro, luz ambiente azulada (las sombras son azules, no negras) y un haz frío desde
+  una grieta del techo sobre la cabeza del dragón y su llave. Tonemapping ACES con más saturación y un bloom amplio. En
+  el navegador no hay SSAO, SSIL ni niebla volumétrica, así que la luz ambiente es algo mayor.
+- **Color**: el techo de casetones es azul con estrellas doradas que titilan (`ceiling_sky.gdshader`), los paneles de
+  los nichos están pintados de azul, y de las columnas cuelgan estandartes azules y rojos con un emblema de yunque y
+  corona.
 
 ### El dragón
 

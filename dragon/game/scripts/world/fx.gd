@@ -2,6 +2,25 @@ class_name Fx
 ## Small visual effects built from code: fire, embers, dust motes in a light shaft. Shared materials are cached.
 
 static var _cache := {}
+## In the browser (Compatibility renderer, WebGL 2) particles are simulated on the CPU: GPU particles there need
+## transform feedback, which some drivers handle badly, and turbulence is not supported.
+static var cpu_particles := OS.has_feature("web")
+
+
+## Adds `p` under `parent`, as CPU particles when cpu_particles is on. Returns the node that was added.
+static func _add_particles(parent: Node, p: GPUParticles3D) -> GeometryInstance3D:
+	if not cpu_particles:
+		parent.add_child(p)
+		return p
+	var c := CPUParticles3D.new()
+	c.convert_from_particles(p)
+	c.name = p.name
+	c.transform = p.transform
+	c.emitting = p.emitting
+	c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.free()
+	parent.add_child(c)
+	return c
 
 
 ## A fire (flames + embers) of `size` metres (0.25 = torch, 0.6 = brazier) at `pos` under `parent`.
@@ -34,7 +53,7 @@ static func fire(parent: Node3D, pos: Vector3, size: float) -> Node3D:
 	flames.process_material = pm
 	flames.visibility_aabb = AABB(Vector3(-1, -0.5, -1) * size * 3.0, Vector3(2, 3, 2) * size * 3.0)
 	flames.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(flames)
+	_add_particles(root, flames)
 	var embers := GPUParticles3D.new()
 	embers.amount = int(clampf(size * 30.0, 6, 24))
 	embers.lifetime = 2.2
@@ -57,12 +76,12 @@ static func fire(parent: Node3D, pos: Vector3, size: float) -> Node3D:
 	embers.process_material = em
 	embers.visibility_aabb = AABB(Vector3(-2, -0.5, -2), Vector3(4, 6, 4))
 	embers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(embers)
+	_add_particles(root, embers)
 	return root
 
 
 ## Slowly drifting dust in a box (shown where light crosses it).
-static func dust(parent: Node3D, box: AABB, amount: int) -> GPUParticles3D:
+static func dust(parent: Node3D, box: AABB, amount: int) -> GeometryInstance3D:
 	var p := GPUParticles3D.new()
 	p.position = box.get_center()
 	p.amount = amount
@@ -96,13 +115,12 @@ static func dust(parent: Node3D, box: AABB, amount: int) -> GPUParticles3D:
 	p.process_material = pm
 	p.visibility_aabb = AABB(-box.size * 0.6, box.size * 1.2)
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(p)
-	return p
+	return _add_particles(parent, p)
 
 
 ## Wisps of smoke (nostrils): drifting puffs along `dir`, emitting while `emitting` is on (the caller pulses it with
 ## the breath). Local to `parent` so they follow a moving head.
-static func smoke(parent: Node3D, pos: Vector3, dir: Vector3, size: float) -> GPUParticles3D:
+static func smoke(parent: Node3D, pos: Vector3, dir: Vector3, size: float) -> GeometryInstance3D:
 	var p := GPUParticles3D.new()
 	p.position = pos
 	p.amount = 18
@@ -139,8 +157,64 @@ static func smoke(parent: Node3D, pos: Vector3, dir: Vector3, size: float) -> GP
 	p.process_material = pm
 	p.visibility_aabb = AABB(Vector3(-2, -1, -2), Vector3(4, 4, 4))
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(p)
-	return p
+	return _add_particles(parent, p)
+
+
+## Little star glints popping around `pos` (within `radius`): what makes a precious thing catch the eye.
+static func sparkles(parent: Node3D, pos: Vector3, radius: float) -> GeometryInstance3D:
+	var p := GPUParticles3D.new()
+	p.position = pos
+	p.amount = 10
+	p.lifetime = 1.4
+	p.preprocess = 1.4
+	var q := QuadMesh.new()
+	q.size = Vector2(0.07, 0.07)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = _star()
+	q.material = m
+	p.draw_pass_1 = q
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = radius
+	pm.gravity = Vector3(0, 0.04, 0)
+	pm.initial_velocity_min = 0.0
+	pm.initial_velocity_max = 0.02
+	pm.angle_min = -30.0
+	pm.angle_max = 30.0
+	pm.scale_min = 0.5
+	pm.scale_max = 1.3
+	pm.scale_curve = _curve_tex([Vector2(0, 0.0), Vector2(0.2, 1.0), Vector2(0.45, 0.15), Vector2(1, 0.0)])
+	pm.color = Color(1.0, 0.9, 0.6)
+	p.process_material = pm
+	p.visibility_aabb = AABB(Vector3.ONE * -1.0, Vector3.ONE * 2.0)
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return _add_particles(parent, p)
+
+
+## A four-pointed star with a soft core (sparkles), cached.
+static func _star() -> Texture2D:
+	if _cache.has("star"):
+		return _cache["star"]
+	var n := 64
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var u := (x + 0.5) / n * 2.0 - 1.0
+			var v := (y + 0.5) / n * 2.0 - 1.0
+			var r := sqrt(u * u + v * v)
+			var core := clampf(1.0 - r * 2.2, 0.0, 1.0)
+			var rays := maxf(clampf(1.0 - absf(u) * 14.0, 0.0, 1.0) * clampf(1.0 - absf(v), 0.0, 1.0),
+				clampf(1.0 - absf(v) * 14.0, 0.0, 1.0) * clampf(1.0 - absf(u), 0.0, 1.0))
+			var a := clampf(core * core + rays * rays, 0.0, 1.0)
+			img.set_pixel(x, y, Color(1, 1, 1, a))
+	var tex := ImageTexture.create_from_image(img)
+	_cache["star"] = tex
+	return tex
 
 
 ## A visible beam (cone mesh with the additive light_shaft shader) from `top` to `bottom`.

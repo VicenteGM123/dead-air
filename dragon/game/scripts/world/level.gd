@@ -20,6 +20,8 @@ const VAULT := Rect2(-16.0, -54.0, 32.0, 48.0)
 const VAULT_FLOOR := -3.6
 const STONE_TOP := -2.4
 const CEILING := 18.0
+## Height of the roof trusses' tie beams.
+const TRUSS_Y := 14.3
 const WALL_T := 0.6
 const SPAWN := Vector3(0.0, 0.0, 4.6)
 const SALE_CENTER := Vector3(-3.0, 0.0, 2.2)
@@ -41,6 +43,7 @@ var coin_heap: SurfaceMaterial
 var wood: SurfaceMaterial
 var straw: SurfaceMaterial
 var sale_zone: SaleZone
+var gate: Gate
 var gold: GoldSea
 ## Flickering fire lights (torches, braziers).
 var torches: Array[OmniLight3D] = []
@@ -63,7 +66,10 @@ func build() -> void:
 	_dungeon()
 	_corridor()
 	_vault()
+	_banners()
+	_trusses()
 	_gold()
+	_clutter_wood()
 	_lights()
 
 
@@ -99,19 +105,23 @@ func _process(delta: float) -> void:
 # --- environment ---------------------------------------------------------------------------------------------
 
 func _environment() -> void:
+	# A storybook look rather than a realistic one: warm firelight against cool blue shadows (never black), rich
+	# colour and a soft bloom on everything that glows. In the browser (Compatibility renderer) there is no SSAO,
+	# SSIL or volumetric fog, so the ambient light does more of the work there.
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.012, 0.01, 0.01)
+	env.background_color = Color(0.03, 0.04, 0.09)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.36, 0.3, 0.28)
-	env.ambient_light_energy = 0.32
-	# Metals need something warm to reflect where no probe reaches (the dungeon): a dim firelit "sky" used only
+	env.ambient_light_color = Color(0.46, 0.52, 0.78)
+	env.ambient_light_energy = 0.95 if compat else 0.62
+	# Metals need something to reflect where no probe reaches: a firelit gold horizon under a blue vault, used only
 	# for reflections (the background stays dark).
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.12, 0.08, 0.05)
-	sky_mat.sky_horizon_color = Color(0.5, 0.31, 0.15)
-	sky_mat.ground_horizon_color = Color(0.42, 0.26, 0.12)
-	sky_mat.ground_bottom_color = Color(0.18, 0.11, 0.06)
+	sky_mat.sky_top_color = Color(0.12, 0.17, 0.36)
+	sky_mat.sky_horizon_color = Color(0.72, 0.5, 0.25)
+	sky_mat.ground_horizon_color = Color(0.62, 0.42, 0.2)
+	sky_mat.ground_bottom_color = Color(0.3, 0.2, 0.1)
 	sky_mat.sky_curve = 0.25
 	sky_mat.ground_curve = 0.2
 	sky_mat.sun_angle_max = 0.0
@@ -120,33 +130,39 @@ func _environment() -> void:
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	env.sky = sky
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.15
-	env.ssao_enabled = true
-	env.ssao_radius = 1.6
-	env.ssao_intensity = 1.8
-	env.ssil_enabled = true
-	env.ssil_radius = 4.0
-	env.ssil_intensity = 1.2
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.95 if compat else 0.92
+	env.tonemap_white = 6.0
+	if not compat:
+		env.ssao_enabled = true
+		env.ssao_radius = 1.2
+		env.ssao_intensity = 1.2
+		env.ssil_enabled = true
+		env.ssil_radius = 4.0
+		env.ssil_intensity = 1.0
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_density = 0.01
+		env.volumetric_fog_albedo = Color(0.8, 0.75, 0.7)
+		env.volumetric_fog_anisotropy = 0.45
+		env.volumetric_fog_length = 48.0
+		env.volumetric_fog_detail_spread = 1.6
+		env.volumetric_fog_ambient_inject = 0.1
 	env.glow_enabled = true
-	env.glow_intensity = 0.55
+	env.glow_intensity = 0.85
 	env.glow_strength = 1.0
-	env.glow_bloom = 0.06
-	env.glow_hdr_threshold = 0.9
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.glow_bloom = 0.08
+	env.glow_hdr_threshold = 0.85
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.set_glow_level(0, 0.0)
+	env.set_glow_level(1, 0.4)
 	env.set_glow_level(2, 1.0)
+	env.set_glow_level(3, 0.8)
 	env.set_glow_level(4, 0.6)
-	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.018
-	env.volumetric_fog_albedo = Color(0.75, 0.68, 0.6)
-	env.volumetric_fog_anisotropy = 0.45
-	env.volumetric_fog_length = 48.0
-	env.volumetric_fog_detail_spread = 1.6
-	env.volumetric_fog_ambient_inject = 0.15
+	env.set_glow_level(5, 0.3)
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.12
 	env.adjustment_contrast = 1.06
+	env.adjustment_brightness = 1.04
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -177,39 +193,13 @@ func _dungeon() -> void:
 
 
 func _gate() -> void:
-	var gate := StaticBody3D.new()
+	gate = Gate.new()
 	gate.name = "Gate"
-	gate.collision_layer = Layers.WORLD
-	gate.set_meta(&"surface", load("res://data/materials/iron.tres"))
 	add_child(gate)
-	var gs := CollisionShape3D.new()
-	var gb := BoxShape3D.new()
-	gb.size = Vector3(1.6, 2.2, 0.12)
-	gs.shape = gb
-	gs.position = Vector3(0.0, 1.1, DUNGEON.end.y)
-	gate.add_child(gs)
-	var bar := CylinderMesh.new()
-	bar.top_radius = 0.022
-	bar.bottom_radius = 0.022
-	bar.height = 2.2
-	bar.radial_segments = 8
-	for i in 11:
-		var m := MeshInstance3D.new()
-		m.mesh = bar
-		m.material_override = _iron_mat
-		m.position = Vector3(-0.75 + i * 0.15, 1.1, DUNGEON.end.y)
-		gate.add_child(m)
-	for y in [0.35, 1.2, 2.05]:
-		_add_box(gate, Vector3(0.0, y, DUNGEON.end.y), Vector3(1.6, 0.06, 0.05), _iron_mat, false)
-	_add_box(gate, Vector3(0.62, 1.15, DUNGEON.end.y - 0.04), Vector3(0.16, 0.2, 0.1), MatLib.get_mat("gold_trim"), false)
-	# Beyond the gate: a short dark passage with a cold light (the outside).
+	gate.build(DUNGEON.end.y, _iron_mat)
+	gate.lock_position = gate.to_global(gate.lock_position)
+	# Beyond the gate: a short dark passage (the way out).
 	_static_box(Vector3(0.0, -0.25, DUNGEON.end.y + 1.5), Vector3(2.0, 0.5, 3.0), stone)
-	var out := OmniLight3D.new()
-	out.light_color = Color(0.55, 0.65, 0.85)
-	out.light_energy = 0.9
-	out.omni_range = 3.5
-	out.position = Vector3(0.0, 1.6, DUNGEON.end.y + 2.2)
-	add_child(out)
 	var dark := MatLib.get_mat("stone_dark")
 	for x in [-1.0, 1.0]:
 		_deco_box(Vector3(x, 1.4, DUNGEON.end.y + 1.6), Vector3(0.3, 2.8, 2.6), dark)
@@ -699,15 +689,19 @@ func _lights() -> void:
 	_brazier(Vector3(2.55, STONE_TOP, C1.z - 2.55), 3.4, false)
 	_brazier(Vector3(-2.55, STONE_TOP, C2.z + 2.55), 3.6, true)
 	_brazier(Vector3(2.55, STONE_TOP, C2.z + 2.55), 3.6, true)
-	# Hanging lanterns over the nave and the aisles.
-	for p in [Vector2(-4.5, -16.0), Vector2(4.5, -21.0), Vector2(-4.5, -29.0), Vector2(4.5, -37.0), Vector2(-12.8, -21.0),
-			Vector2(12.8, -21.0), Vector2(-12.8, -31.0), Vector2(12.8, -31.0), Vector2(-13.0, -45.0), Vector2(13.0, -45.0)]:
-		_lamp(Vector3(p.x, CEILING, p.y))
+	# Hanging lanterns over the aisles (only these light the walls; the nave has its chandeliers).
+	for p in [Vector2(-12.8, -21.0), Vector2(12.8, -21.0), Vector2(-12.8, -31.0), Vector2(12.8, -31.0)]:
+		_lamp(Vector3(p.x, CEILING, p.y), true)
+	for p in [Vector2(-4.5, -16.0), Vector2(4.5, -37.0), Vector2(-13.0, -45.0), Vector2(13.0, -45.0)]:
+		_lamp(Vector3(p.x, CEILING, p.y), false)
+	# Two cartwheel chandeliers of candles hang from the roof beams over the nave.
+	for z in [-21.0, -31.0]:
+		_chandelier(Vector3(0.0, 9.6, z), TRUSS_Y - 0.3)
 	# The gold itself glows: broad, soft, shadowless warm fills just above it.
 	for p in [Vector2(-5.0, -20.0), Vector2(5.0, -20.0), Vector2(-5.5, -31.0), Vector2(5.5, -31.0), Vector2(-12.0, -26.0),
 			Vector2(12.0, -26.0), Vector2(-12.0, -42.0), Vector2(12.0, -42.0), Vector2(0.0, -49.0)]:
 		var l := OmniLight3D.new()
-		l.light_color = Color(1.0, 0.68, 0.32)
+		l.light_color = Color(1.0, 0.78, 0.5)
 		l.light_energy = 1.1
 		l.light_indirect_energy = 0.0
 		l.light_volumetric_fog_energy = 0.15
@@ -716,9 +710,10 @@ func _lights() -> void:
 		l.light_specular = 0.35
 		l.position = Vector3(p.x, gold.height(p.x, p.y) + 3.2, p.y)
 		add_child(l)
-	# A cold shaft of light from a crack in the ceiling, falling on the sleeping dragon.
+	# A cold shaft of light from a crack in the ceiling, falling on the sleeping dragon and its key.
 	var top := Vector3(-3.0, CEILING - 0.3, -40.0)
-	var target := DRAGON_POS + DragonModel.v3(DragonModel.data().head) + Vector3(0.0, -0.5, -1.0)
+	# Aimed between the head and the key on its paw: both lie in the light.
+	var target := DRAGON_POS + (DragonModel.v3(DragonModel.data().head) + DragonModel.key_rest_local().origin) * 0.5 + Vector3(0.0, -0.6, 0.0)
 	var shaft := SpotLight3D.new()
 	shaft.light_color = Color(0.86, 0.9, 1.0)
 	shaft.light_energy = 6.0
@@ -727,6 +722,8 @@ func _lights() -> void:
 	shaft.spot_angle = 11.0
 	shaft.spot_attenuation = 0.6
 	shaft.shadow_enabled = true
+	shaft.shadow_bias = 0.12
+	shaft.shadow_normal_bias = 2.5
 	add_child(shaft)
 	shaft.look_at_from_position(top, target, Vector3.FORWARD)
 	Fx.shaft(self, top, top + (target - top) * 1.05, 0.5, 3.0, Color(0.78, 0.84, 1.0), 0.035)
@@ -761,7 +758,7 @@ func _brazier(p: Vector3, energy: float, shadow: bool) -> void:
 	body.add_child(cs)
 	Fx.fire(self, p + Vector3(0.0, 1.32, 0.0), 0.55)
 	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.6, 0.3)
+	l.light_color = Color(1.0, 0.7, 0.44)
 	l.light_energy = energy
 	l.light_volumetric_fog_energy = 1.5
 	l.omni_range = 11.0
@@ -774,8 +771,10 @@ func _brazier(p: Vector3, energy: float, shadow: bool) -> void:
 	torches.append(l)
 
 
-func _lamp(top: Vector3) -> void:
+func _lamp(top: Vector3, lit: bool) -> void:
 	add_child(Kit.instance("arch", "lamp", Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), top), false))
+	if not lit:
+		return
 	var l := OmniLight3D.new()
 	l.light_color = Color(1.0, 0.72, 0.42)
 	l.light_energy = 1.6
@@ -784,6 +783,79 @@ func _lamp(top: Vector3) -> void:
 	l.omni_attenuation = 1.1
 	l.position = top + Vector3(0.0, -6.85, 0.0)
 	add_child(l)
+
+
+## A cartwheel chandelier: `top` is its hanging ring, `hang_y` the beam its chain hangs from.
+func _chandelier(top: Vector3, hang_y: float) -> void:
+	add_child(Kit.instance("props", "wheel_chandelier", Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), top), false))
+	var chain := Kit.instance("props", "chain_long", Transform3D(Basis.IDENTITY.scaled(Vector3(1.0, hang_y - top.y, 1.0)), Vector3(top.x, hang_y, top.z)), false)
+	add_child(chain)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.76, 0.46)
+	l.light_energy = 2.2
+	l.light_volumetric_fog_energy = 0.6
+	l.omni_range = 16.0
+	l.omni_attenuation = 0.9
+	l.position = top + Vector3(0.0, -1.4, 0.0)
+	add_child(l)
+
+
+## Oak roof trusses across the nave: on the pillars, and between them on the arcade walls.
+func _trusses() -> void:
+	for z in [-16.0, -21.0, -26.0, -31.0]:
+		var on_pillars := is_equal_approx(fmod(absf(z), 10.0), 6.0)
+		var sx := 1.0 if on_pillars else 16.4 / 15.0
+		add_child(Kit.instance("props", "truss", Transform3D(Basis.IDENTITY.scaled(Vector3(sx, 1.0, 1.0)), Vector3(0.0, TRUSS_Y, z)), false))
+
+
+## The things dwarves leave lying about: barrels, crates, an ore cart full of gold, a ladder. Solid where the dwarf
+## can reach them, set where no pile is ever placed.
+func _clutter_wood() -> void:
+	var barrel := CylinderShape3D.new()
+	barrel.radius = 0.36
+	barrel.height = 0.95
+	var crate := BoxShape3D.new()
+	crate.size = Vector3(0.8, 0.8, 0.8)
+	var spots := [
+		["barrel", Vector3(-5.35, 0.0, -6.75), 0.3, barrel], ["barrel", Vector3(-4.6, 0.0, -6.7), 1.1, barrel],
+		["crate", Vector3(-5.2, 0.0, -7.6), 0.2, crate], ["crate", Vector3(5.2, 0.0, -6.8), -0.15, crate],
+		["crate", Vector3(5.15, 0.8, -6.8), 0.35, crate], ["barrel", Vector3(4.4, 0.0, -6.75), 0.6, barrel],
+		["barrel", Vector3(-12.2, STONE_TOP, -12.8), 0.4, barrel], ["barrel", Vector3(-11.5, STONE_TOP, -12.6), 2.0, barrel],
+		["crate", Vector3(-12.3, STONE_TOP, -13.7), 0.5, crate], ["crate", Vector3(12.2, STONE_TOP, -22.8), 0.1, crate],
+		["barrel", Vector3(11.4, STONE_TOP, -22.7), 0.9, barrel], ["barrel", Vector3(-12.2, STONE_TOP, -39.2), 1.7, barrel],
+		["crate", Vector3(12.2, STONE_TOP, -39.2), 0.8, crate],
+	]
+	for sp in spots:
+		var shape: Shape3D = sp[3]
+		var pos: Vector3 = sp[1]
+		add_child(Kit.instance("props", sp[0], Transform3D(Basis(Vector3.UP, sp[2]), pos)))
+		var body := StaticBody3D.new()
+		body.collision_layer = Layers.WORLD
+		body.set_meta(&"surface", wood)
+		body.position = pos + Vector3(0.0, 0.475 if shape is CylinderShape3D else 0.4, 0.0)
+		body.rotation.y = sp[2]
+		var cs := CollisionShape3D.new()
+		cs.shape = shape
+		body.add_child(cs)
+		add_child(body)
+	# An ore cart sunk in the gold between the pillars, and a ladder left against a pillar.
+	var cp := Vector3(-12.4, 0.0, -31.2)
+	cp.y = gold.height(cp.x, cp.z) - 0.25
+	var n := gold.normal(cp.x, cp.z)
+	var bx := n.cross(Vector3.FORWARD).normalized()
+	add_child(Kit.instance("props", "mine_cart", Transform3D(Basis(bx, n, bx.cross(n)) * Basis(Vector3.UP, 0.5), cp)))
+	add_child(Kit.instance("props", "ladder", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(6.6, STONE_TOP, -24.9))))
+
+
+## Banners down the nave-facing sides of the pillars, blue and red in turn.
+func _banners() -> void:
+	var k := 0
+	for p: Vector2 in PILLARS:
+		var side := -signf(p.x) # toward the nave
+		var piece := "banner_blue" if (k / 2) % 2 == 0 else "banner_red"
+		var pos := Vector3(p.x + side * 1.56, 9.6, p.y)
+		add_child(Kit.instance("props", piece, Transform3D(Basis(Vector3.UP, side * PI * 0.5), pos), false))
+		k += 1
 
 
 func _torch(p: Vector3, out: Vector3, energy: float, shadow: bool) -> void:

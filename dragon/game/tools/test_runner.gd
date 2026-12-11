@@ -3,7 +3,7 @@ extends Node
 ## HandsController.debug_buttons, walks through Player.debug_move) and measures what the physics does.
 ##
 ##   godot --headless --path dragon/game --fixed-fps 60 -- seed=1 test=<name>
-## Names: settle, idle, gold, hold, heavy, park, wall, tray, extract, pinned, noise, quiet, carry, lose, perf
+## Names: settle, idle, gold, key, hold, heavy, park, wall, tray, extract, pinned, noise, quiet, carry, escape, lose, perf
 ## (tools/run_tests.sh runs them all). Each test prints "TEST <name> PASS|FAIL key=value ..." and quits with exit code 0 / 1.
 
 var main: Node
@@ -665,6 +665,53 @@ func _t_quiet() -> void:
 	_note("player_y_back", _player().global_position.y)
 	_check(_player().global_position.y > -2.45, "standing on the stone again")
 	_check(d.state != Dragon.State.AWAKE, "walking alone does not wake it at once")
+
+
+## The dragon's key lies still on its paw after the piles settle, glowing, and touching the dragon's rest is quiet
+## while nobody moves it.
+func _t_key() -> void:
+	var key: Treasure = main.layout.key
+	_check(key != null and is_instance_valid(key), "there is a key")
+	var rest: Transform3D = (main.dragon as Dragon).model.key_rest()
+	await _wait(3.0)
+	_note("key_from_rest_cm", key.global_position.distance_to(rest.origin) * 100.0)
+	_note("key_height_over_rest_cm", (key.global_position - rest.origin).dot(rest.basis.y) * 100.0)
+	_check(key.global_position.distance_to(rest.origin) < 0.25, "still on the paw")
+	_check(key.sleeping or key.linear_velocity.length() < 0.05, "lying still")
+	_check(key.get_node_or_null(^"Glow") != null, "it glows")
+	_note("alert", _alert())
+	_check(_alert() < 1.0, "silent")
+	# The crate does not buy it.
+	key.global_position = _sale_point() + Vector3(0.0, 0.2, 0.0)
+	key.sleeping = false
+	var money0 := Run.money
+	await _wait(3.0)
+	_check(Run.money == money0 and not key.sold, "the crate does not take the key")
+
+
+## The key opens the gate: touching the padlock springs it, the gate swings open and walking out wins the run.
+func _t_escape() -> void:
+	var gate: Gate = (main.level as Level).gate
+	var key: Treasure = main.layout.key
+	Run.add_money(77, Vector3.ZERO, "T_COIN")
+	_place(Vector3(0.3, 0.0, 5.6), gate.lock_position)
+	await _wait(0.5)
+	_check(not gate.unlocked, "locked at first")
+	# Hand-carried in a real run; here the key is set down right against the padlock.
+	key.global_position = gate.lock_position + Vector3(0.0, 0.0, -0.12)
+	key.linear_velocity = Vector3.ZERO
+	key.sleeping = false
+	await _wait(3.5)
+	_check(gate.unlocked, "the key sprang the padlock")
+	var leaf := gate.get_node(^"GateLeaf") as Node3D
+	_note("gate_angle_deg", rad_to_deg(leaf.rotation.y))
+	_check(leaf.rotation.y < -1.3, "the gate swung open")
+	var escaped := [false]
+	Run.run_escaped.connect(func(m: int) -> void: escaped[0] = m == 77)
+	_check(await _walk_to(Vector3(0.0, 0.0, 8.8), 10.0), "walked through the gate")
+	await _wait(0.5)
+	_note("phase", Run.Phase.keys()[Run.phase])
+	_check(Run.phase == Run.Phase.ESCAPED and escaped[0], "escaped with the gold")
 
 
 ## The whole loop: take the goblet from the entrance pile, walk it to the dungeon crate and sell it.

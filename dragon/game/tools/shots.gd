@@ -36,10 +36,13 @@ func _run() -> void:
 		["dragon_head", Vector3(1.0, -2.4, -36.6), dr.head_position(), true],
 		["dragon_side", Vector3(-5.5, -2.4, -33.5), dr.to_global(DragonModel.v3(DragonModel.data().chest)), false],
 		["entrance_pile", Vector3(-1.5, 0, -8.0), Vector3(-1.5, 0.1, -9.2), true],
+		["key", Vector3(1.6, -2.4, -35.2), (main.layout.key as Node3D).global_position, false],
+		["gate", Vector3(0.3, 0.0, 5.4), (main.level as Level).gate.lock_position, false],
 		# free cameras (not the dwarf's view): the whole hall and the dragon
 		["overview", Vector3(0.0, 9.0, -12.0), Vector3(0.0, -1.0, -40.0), "free"],
 		["dragon_profile", Vector3(-9.0, 2.5, -38.0), Vector3(1.0, -1.0, -46.0), "free"],
 		["dragon_front", Vector3(1.5, 1.0, -31.0), Vector3(0.0, 0.0, -42.0), "free"],
+		["key_top", (main.layout.key as Node3D).global_position + Vector3(2.0, 1.6, 2.2), (main.layout.key as Node3D).global_position, "free"],
 	]
 	for p in main.layout.placements:
 		var o: Vector3 = p.position

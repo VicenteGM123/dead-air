@@ -162,7 +162,8 @@ descarga).
 
 Roguelike de físicas en primera persona: un enano roba tesoros de la guarida de un dragón dormido con **dos manos
 físicas independientes**, los lleva cargando hasta la mazmorra para venderlos y, si hace demasiado ruido, el dragón
-despierta y lo pierde todo. Prototipo de la fase 1 (manos, física, ruido y dragón) en una bóveda enana inundada de oro.
+despierta y lo pierde todo; para escapar hay que robarle la llave de la garra. Prototipo de la fase 1 (manos, física,
+ruido y dragón) en una bóveda enana inundada de oro, con un estilo luminoso de cuento.
 Godot 4.7, con los modelos hechos por código en Blender. Detalles y controles en [`dragon/README.md`](dragon/README.md);
 **[jugar en el navegador](https://vicentegm123.github.io/dead-air/dragon/web/)** (build en `dragon/web/`, unos 50 MB de
 descarga).

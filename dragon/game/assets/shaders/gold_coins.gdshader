@@ -5,13 +5,13 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
-uniform vec3 gold : source_color = vec3(1.0, 0.72, 0.3);
-uniform vec3 deep : source_color = vec3(0.42, 0.24, 0.07);
+uniform vec3 gold : source_color = vec3(1.0, 0.79, 0.33);
+uniform vec3 deep : source_color = vec3(0.58, 0.36, 0.1);
 uniform float coin_radius = 0.035;
 uniform float cell = 0.052;
 uniform float tilt_max = 0.45;
 uniform float roughness_coin = 0.24;
-uniform float warmth = 0.05;
+uniform float warmth = 0.2; // the hoard glows a little on its own: warm gold even where no lamp reaches
 uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 
 varying vec3 wpos;

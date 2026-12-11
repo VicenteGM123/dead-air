@@ -35,13 +35,15 @@ var spawned: Array[Treasure] = []
 ## Which template went where (debug / tests): [{name, position}].
 var placements: Array[Dictionary] = []
 var _data := {}
+## The dragon's key (see _place_key).
+var key: Treasure
 
 
 func build(p_level: Level, p_dragon: Dragon, run_seed: int) -> void:
 	level = p_level
 	dragon = p_dragon
 	rng.seed = run_seed
-	for id in ["coin", "goblet", "ingot", "gem_ruby", "gem_emerald", "gem_sapphire", "crown", "chest", "vase", "sword", "tray"]:
+	for id in ["coin", "goblet", "ingot", "gem_ruby", "gem_emerald", "gem_sapphire", "crown", "chest", "vase", "sword", "tray", "key"]:
 		_data[id] = load("res://data/treasures/%s.tres" % id)
 	_entrance_spill(Vector3(-1.5, 0.0, -9.2))
 	_hoard_loose()
@@ -215,6 +217,17 @@ func _hoard_loose() -> void:
 		var t := _spawn_on(id, b, p, Vector3.UP if on_stone else Vector3.ZERO)
 		if not on_stone:
 			t.sleeping = true
+	_place_key()
+
+
+## The key to the gate, across the dragon's right forepaw: it glows and glints, so it is the first thing the eye
+## finds in the hall, and taking it means reaching right over the dragon.
+func _place_key() -> void:
+	var rest := dragon.model.key_rest()
+	var b := rest.basis * Basis(Vector3.UP, PI * 0.5 + rng.randf_range(-0.25, 0.25))
+	key = _spawn_on("key", b, rest.origin, rest.basis.y)
+	key.sleeping = true
+	KeyGlow.attach(key)
 
 
 ## The flattest free spot on the ground within `radius` of `near` (x > 1e8 if none).

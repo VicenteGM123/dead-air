@@ -24,19 +24,19 @@ static func get_mat(mat_name: String) -> Material:
 static func _make(n: String) -> Material:
 	match n:
 		"stone":
-			return _stone(Color(0.3, 0.35, 0.35), Color(0.38, 0.4, 0.38), 1.0)
+			return _stone(Color(0.6, 0.55, 0.48), Color(0.68, 0.62, 0.53), 1.0, 0.3)
 		"stone_trim":
-			return _stone(Color(0.42, 0.45, 0.43), Color(0.5, 0.5, 0.46), 0.0, 0.35)
+			return _stone(Color(0.8, 0.75, 0.66), Color(0.86, 0.8, 0.7), 0.0, 0.18)
 		"stone_dark":
-			return _stone(Color(0.14, 0.17, 0.17), Color(0.2, 0.22, 0.21), 0.6)
+			return _stone(Color(0.33, 0.31, 0.3), Color(0.38, 0.35, 0.33), 0.6, 0.3)
 		"stone_floor":
-			return _stone(Color(0.4, 0.4, 0.37), Color(0.48, 0.45, 0.4), 0.0, 0.5)
+			return _stone(Color(0.62, 0.57, 0.5), Color(0.7, 0.64, 0.55), 0.0, 0.3)
 		"stone_warm":
-			return _stone(Color(0.46, 0.41, 0.36), Color(0.55, 0.48, 0.41), 0.0, 0.45)
+			return _stone(Color(0.7, 0.62, 0.52), Color(0.77, 0.68, 0.57), 0.0, 0.28)
 		"gold_trim", "gold":
-			return _metal(Color(1.0, 0.74, 0.33), 0.3, 0.02)
+			return _metal(Color(1.0, 0.78, 0.34), 0.28, 0.06)
 		"gold_bright":
-			return _metal(Color(1.0, 0.78, 0.38), 0.2, 0.05)
+			return _metal(Color(1.0, 0.82, 0.4), 0.2, 0.1)
 		"silver":
 			return _metal(Color(0.86, 0.87, 0.9), 0.25, 0.0)
 		"bronze":
@@ -63,15 +63,29 @@ static func _make(n: String) -> Material:
 			gc.set_shader_parameter(&"noise_tex", noise())
 			return gc
 		"wood":
-			return _plain(Color(0.42, 0.27, 0.16), 0.75, true)
+			return _wood(Color(0.62, 0.4, 0.24))
 		"wood_dark":
-			return _plain(Color(0.24, 0.15, 0.09), 0.8, true)
+			return _wood(Color(0.4, 0.25, 0.15))
 		"leather":
 			return _plain(Color(0.24, 0.14, 0.085), 0.72, true)
 		"cloth_red":
-			return _plain(Color(0.5, 0.08, 0.07), 0.9, true)
+			return _cloth(Color(0.62, 0.1, 0.08))
 		"cloth_blue":
-			return _plain(Color(0.1, 0.16, 0.36), 0.9, true)
+			return _cloth(Color(0.1, 0.22, 0.58))
+		"paint_blue":
+			return _stone(Color(0.1, 0.2, 0.5), Color(0.13, 0.25, 0.56), 0.0, 0.12)
+		"ceiling_sky":
+			var cs := ShaderMaterial.new()
+			cs.shader = load("res://assets/shaders/ceiling_sky.gdshader")
+			cs.set_shader_parameter(&"noise_tex", noise())
+			return cs
+		"candle":
+			var cw := _plain(Color(0.95, 0.88, 0.72), 0.6, false)
+			cw.emission_enabled = true
+			cw.emission = Color(1.0, 0.7, 0.4) * 0.15
+			return cw
+		"black":
+			return _plain(Color(0.02, 0.018, 0.016), 1.0, false)
 		"ceramic":
 			return _plain(Color(0.78, 0.6, 0.45), 0.45, true)
 		"ruby":
@@ -120,6 +134,26 @@ static func _metal(c: Color, rough: float, glow: float) -> StandardMaterial3D:
 	if glow > 0.0:
 		m.emission_enabled = true
 		m.emission = c * glow
+	return m
+
+
+## Oak: warm, with grain and plank seams (assets/textures/wood.png, projected in the piece's own space).
+static func _wood(c: Color) -> StandardMaterial3D:
+	var m := _plain(c, 0.72, true)
+	m.albedo_texture = load("res://assets/textures/wood.png")
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = false
+	m.uv1_scale = Vector3(0.7, 0.7, 0.7)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+
+## Cloth: matte, lit from behind a little (thin banners glow where the light comes through).
+static func _cloth(c: Color) -> StandardMaterial3D:
+	var m := _plain(c, 0.92, false)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.backlight_enabled = true
+	m.backlight = c * 0.6
 	return m
 
 

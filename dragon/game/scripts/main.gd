@@ -3,8 +3,9 @@ extends Node3D
 ## The piles settle for SETTLE_TIME behind a black fade with noise muted, then whatever is at rest is put to sleep
 ## and the run starts. Losing reloads this scene with a new seed (Run.restart()).
 ##
-## Debug arguments (after "--"): seed=N (fixed layout), debug=1 (F3 panel open), test=<name> (tools/test_runner.gd),
-## shots=1 (tools/shots.gd renders screenshots and quits).
+## Debug arguments (after "--", or in the page address in the browser): seed=N (fixed layout), debug=1 (F3 panel
+## open), at=vault|dragon|key|gate (start there), test=<name> (tools/test_runner.gd), shots=1 (tools/shots.gd renders
+## screenshots and quits).
 
 const SETTLE_TIME := 1.6
 
@@ -69,6 +70,8 @@ func _ready() -> void:
 	var gate := _InputGate.new()
 	gate.main = self
 	add_child(gate)
+	if Run.args.has("at"):
+		_start_at(String(Run.args["at"]))
 	print("DRAGON run %d seed %d: %d treasures worth %d, built in %d ms" % [Run.run_index, Run.run_seed, layout.spawned.size(), layout.total_value(), Time.get_ticks_msec() - t0])
 	if Run.args.has("test"):
 		var tr_script: GDScript = load("res://tools/test_runner.gd")
@@ -80,6 +83,20 @@ func _ready() -> void:
 		var shots: Node = sh_script.new()
 		shots.set(&"main", self)
 		add_child(shots)
+
+
+## Debug (at=<place>): starts the dwarf somewhere else, looking at what matters there.
+func _start_at(place: String) -> void:
+	var spots := {
+		"vault": [Vector3(0.0, -2.4, -19.0), Vector3(0.0, -1.5, -40.0)],
+		"dragon": [Vector3(0.8, -2.4, -33.5), dragon.head_position()],
+		"key": [Vector3(2.2, -2.4, -35.0), dragon.head_position()],
+		"gate": [Vector3(0.0, 0.0, 5.0), Vector3(0.0, 1.0, Level.DUNGEON.end.y)],
+	}
+	if not spots.has(place):
+		return
+	player.position = spots[place][0]
+	cam.look_at_point(spots[place][1])
 
 
 func _make_fade() -> void:
@@ -106,7 +123,8 @@ func _physics_process(dt: float) -> void:
 				asleep += 1
 		print("DRAGON settled: %d / %d treasures at rest" % [asleep, layout.spawned.size()])
 		Run.set_phase(Run.Phase.PLAYING)
-		if not Run.args.has("test") and not Run.args.has("shots"):
+		# In the browser the pointer can only be captured from a click ("Click to play"); asking earlier is refused.
+		if not Run.args.has("test") and not Run.args.has("shots") and not OS.has_feature("web"):
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -123,7 +141,7 @@ class _InputGate extends Node:
 		process_mode = Node.PROCESS_MODE_ALWAYS
 
 	func _unhandled_input(event: InputEvent) -> void:
-		if Run.phase == Run.Phase.LOST:
+		if Run.is_over():
 			var hud: Hud = main.get(&"hud")
 			var go: bool = (event is InputEventMouseButton and event.pressed) or event.is_action_pressed(&"ui_accept")
 			if go and hud.can_restart():

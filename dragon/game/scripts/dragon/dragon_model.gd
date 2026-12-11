@@ -22,7 +22,7 @@ var eyes: Array[Node3D] = []
 var _lids: Array[Node3D] = [] ## [upper, lower] per eye
 var _eye_mat: ShaderMaterial
 var _scales: ShaderMaterial
-var _smoke: Array[GPUParticles3D] = []
+var _smoke: Array[GeometryInstance3D] = []
 var _bone := {}
 var _rest := {} ## name -> rest Transform3D (local to parent)
 var _rest_global := {} ## name -> global rest Basis (skeleton space)
@@ -96,6 +96,16 @@ func _build_collider(d: Dictionary) -> void:
 		cs.shape = sh
 		cs.position = Vector3(s[0], s[1], s[2])
 		collider.add_child(cs)
+	# A flat rest on top of the right forepaw, where the key lies. It is part of the dragon: dragging the key across
+	# it is touching the dragon; lifting it straight off is not.
+	if d.has("key_rest"):
+		var bs := BoxShape3D.new()
+		bs.size = v3(d.key_rest.size)
+		var kcs := CollisionShape3D.new()
+		kcs.name = "KeyRest"
+		kcs.shape = bs
+		kcs.transform = key_rest_local().translated_local(Vector3(0.0, -bs.size.y * 0.5, 0.0))
+		collider.add_child(kcs)
 
 
 func _attach(bone: String) -> BoneAttachment3D:
@@ -158,9 +168,8 @@ func _build_head(d: Dictionary) -> void:
 	for k in d.nostrils.size():
 		var sdir := v3(d.snout_dir)
 		var p := _on_bone(ba, "head", Transform3D(Basis(), v3(d.nostrils[k])))
-		var sm := Fx.smoke(p, Vector3.ZERO, Vector3.ZERO, 0.35)
 		# the smoke drifts forward and down out of the nostrils, then rises
-		(sm.process_material as ParticleProcessMaterial).direction = (skeleton.get_bone_global_rest(_bone["head"]).basis.inverse() * sdir).normalized()
+		var sm := Fx.smoke(p, Vector3.ZERO, skeleton.get_bone_global_rest(_bone["head"]).basis.inverse() * sdir, 0.35)
 		_smoke.append(sm)
 	# The fire inside lights the gold under the chest when it stirs.
 	_fire_light = OmniLight3D.new()
@@ -282,7 +291,7 @@ func set_fire(glow: float, breath: float) -> void:
 ## Smoke from the nostrils (on the exhale).
 func set_smoke(on: bool) -> void:
 	for s in _smoke:
-		s.emitting = on
+		s.set(&"emitting", on)
 
 
 # --- queries -------------------------------------------------------------------------------------------------
@@ -305,6 +314,20 @@ static func local_blocks(p: Vector3, margin: float) -> bool:
 
 
 ## Spots around the dragon where the layout lays its most tempting pieces (world positions, ground not applied).
+## Where the key lies on the paw, in the model's space: origin on the rest's top, +Z along the paw, +Y up.
+static func key_rest_local() -> Transform3D:
+	var kr: Dictionary = data().key_rest
+	var z := v3(kr.forward)
+	z.y = 0.0
+	z = z.normalized()
+	return Transform3D(Basis(Vector3.UP.cross(z), Vector3.UP, z), v3(kr.position))
+
+
+## The same in the world.
+func key_rest() -> Transform3D:
+	return global_transform * key_rest_local()
+
+
 func bait_points() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for b: Dictionary in data().bait:

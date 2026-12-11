@@ -30,6 +30,7 @@ window/size/viewport_width=1600
 window/size/viewport_height=900
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/dpi/allow_hidpi.web=false
 
 [input]
 
@@ -115,6 +116,7 @@ locale/translations=PackedStringArray("res://i18n/strings.en.translation", "res:
 
 3d/physics_engine="Jolt Physics"
 common/physics_interpolation=true
+common/max_physics_steps_per_frame.web=4
 
 [rendering]
 

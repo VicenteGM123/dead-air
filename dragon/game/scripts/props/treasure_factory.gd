@@ -147,6 +147,8 @@ static func _parts(d: TreasureData) -> Dictionary:
 			_sword(d, s, key, mat, out)
 		TreasureData.Shape.TRAY:
 			_tray(d, s, key, mat, out)
+		TreasureData.Shape.KEY:
+			_key(s, key, out)
 		TreasureData.Shape.SHARD:
 			var rng := RandomNumberGenerator.new()
 			rng.randomize()
@@ -175,6 +177,7 @@ const KIT_PIECE := {
 	TreasureData.Shape.COIN: "coin", TreasureData.Shape.GOBLET: "goblet", TreasureData.Shape.INGOT: "ingot",
 	TreasureData.Shape.GEM: "gem", TreasureData.Shape.CROWN: "crown", TreasureData.Shape.CHEST: "chest",
 	TreasureData.Shape.VASE: "vase", TreasureData.Shape.SWORD: "sword", TreasureData.Shape.TRAY: "tray",
+	TreasureData.Shape.KEY: "key",
 }
 
 
@@ -361,6 +364,18 @@ static func _sword(d: TreasureData, s: Vector3, key: String, mat: Material, out:
 	out.shapes.append(_cs(_cached_shape("sword_grip", func(): return _box(Vector3(0.034, 0.034, 0.2))), Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.06))))
 	# Balanced like a real sword: the centre of mass sits a hand's width in front of the guard.
 	out.com = Vector3(0, 0, -0.13 * s.z)
+
+
+## The dragon's key, lying flat: a bow disc (r 7 cm) toward +Z, the shaft along Z, the bit toward +X at the -Z end.
+## Its look is the kit piece t_key; the weight sits in the bow.
+static func _key(s: Vector3, key: String, out: Dictionary) -> void:
+	var bow := CylinderShape3D.new()
+	bow.radius = 0.07 * s.x
+	bow.height = 0.026 * s.y
+	out.shapes.append(_cs(_cached_shape("key_bow_" + key, func(): return bow), Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.15 * s.z))))
+	out.shapes.append(_cs(_cached_shape("key_shaft_" + key, func(): return _box(Vector3(0.026 * s.x, 0.026 * s.y, 0.3 * s.z))), Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.055 * s.z))))
+	out.shapes.append(_cs(_cached_shape("key_bit_" + key, func(): return _box(Vector3(0.08 * s.x, 0.014 * s.y, 0.05 * s.z))), Transform3D(Basis.IDENTITY, Vector3(0.05 * s.x, 0, -0.172 * s.z))))
+	out.com = Vector3(0, 0, 0.07 * s.z)
 
 
 static func _tray(d: TreasureData, s: Vector3, key: String, mat: Material, out: Dictionary) -> void:
