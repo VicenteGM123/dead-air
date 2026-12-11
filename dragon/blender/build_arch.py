@@ -3,7 +3,8 @@
 One GLB, one object per piece, each with its origin where the level places it (see scripts/world/level.gd).
 Blender axes: +Z up, a piece's front faces -Y (Godot +Z). Sizes in metres:
 
-  pillar         square dwarven pillar, 3 m shaft, from its plinth top (z = 0) to the vault ceiling (z = 20.4)
+  pillar         timber column (oak core, four posts, iron bands) on a stone base, 3 m square, from its plinth top
+                 (z = 0) to the vault ceiling (z = 20.4)
   plinth         7 x 7 m stepped pillar base rising out of the gold (z from -1.4 to 0)
   arcade         arched wall between two pillars 10 m apart (springs at 12.4 m, closes the nave up to the ceiling)
   arch_side      arched wall from a pillar to the side wall (7 m)
@@ -31,6 +32,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib  # noqa: E402
 from lib import MeshBuilder, rot_x, rot_y, rot_z, tr, scale  # noqa: E402
+from mathutils import Matrix, Vector  # noqa: E402
 
 R = lib.rng(11)
 
@@ -109,56 +111,73 @@ def door_ring(wo, ho, wi, hi):
 # --- pieces -----------------------------------------------------------------------------------------------
 
 def pillar():
+    """A great timber column on a stepped stone base: a core of vertical oak planks, four round oak posts at the
+    corners, black iron bands, a carved wooden belt where the arcades spring and big curved brackets near the top
+    that carry the roof trusses. From the plinth top (z = 0) to the ceiling (z = 20.4); 3 m square."""
     b = MeshBuilder('pillar')
     H = 20.4
+    WD, WL = 'wood_dark', 'wood'
 
-    def ring(z, h, w, mat=STONE, bevel=0.08, chamfer=0.0, seg=1):
-        if chamfer <= 0:
-            b.box((0, 0, z + h / 2), (w, w, h), mat, bevel=bevel, segments=seg)
-        else:
-            c = chamfer
-            s = w / 2
-            poly = [(-s + c, -s), (s - c, -s), (s, -s + c), (s, s - c), (s - c, s), (-s + c, s), (-s, s - c), (-s, -s + c)]
-            b.prism(poly, z, z + h, mat, bevel=bevel, segments=seg)
+    def ring(z, h, w, mat=STONE, bevel=0.08):
+        b.box((0, 0, z + h / 2), (w, w, h), mat, bevel=bevel)
 
-    # Base: stepped.
+    # Stone base, stepped.
     ring(0.0, 0.7, 4.2, TRIM, 0.1)
     ring(0.7, 0.5, 3.8, STONE, 0.08)
     ring(1.2, 0.25, 3.5, GOLD, 0.03)
-    # Shaft (chamfered square) with framed panels on each face.
-    ring(1.45, H - 1.45, 3.0, STONE, 0.06, chamfer=0.42)
+    # Oak core: chamfered square of vertical planks (grooves every 0.35 m).
+    c, sq = 0.3, 1.4
+    poly = [(-sq + c, -sq), (sq - c, -sq), (sq, -sq + c), (sq, sq - c), (sq - c, sq), (-sq + c, sq), (-sq, sq - c), (-sq, -sq + c)]
+    b.prism(poly, 1.45, H, WD, bevel=0.03)
     for k in range(4):
         xf = rot_z(k * math.pi / 2)
-        face = -1.5
-        # vertical pilaster strips framing each face
-        for x in (-0.88, 0.88):
-            b.box((x, face - 0.07, 6.5), (0.3, 0.2, 10.0), TRIM, bevel=0.04, xf=xf)
-            b.box((x, face - 0.07, 15.2), (0.3, 0.2, 5.6), TRIM, bevel=0.04, xf=xf)
-        # a gold inlay down the middle of the lower panel, with lozenges
-        b.box((0, face - 0.025, 6.5), (0.07, 0.07, 9.0), GOLD, bevel=0.01, xf=xf)
-        for z in (3.4, 6.5, 9.6):
-            lozenge(b, 0.0, z, 0.7, 1.1, 0.12, TRIM, face_y=face, xf=xf)
-            lozenge(b, 0.0, z, 0.36, 0.56, 0.17, GOLD, face_y=face, xf=xf)
-        # lower ornament band: stepped chevrons
-        chevron_band(b, -1.05, 1.05, 1.75, 0.6, 0.1, TRIM, face_y=face, xf=xf, step=0.52)
-    # Mid belt (where the arcades spring): a heavy capital.
-    ring(11.4, 0.3, 3.3, TRIM, 0.05)
-    ring(11.7, 0.25, 3.5, GOLD, 0.03)
-    ring(11.95, 0.45, 3.9, TRIM, 0.08)
+        for n in range(-3, 4):
+            b.box((n * 0.35, -sq - 0.005, (1.45 + H) / 2), (0.035, 0.02, H - 1.45), 'black', xf=xf)
+    # Four round corner posts.
+    for x in (-1.3, 1.3):
+        for y in (-1.3, 1.3):
+            b.cylinder((x, y, 1.45), (x, y, H), 0.28, 0.28, 14, WL)
+            b.cylinder((x, y, 1.45), (x, y, 1.8), 0.33, 0.31, 14, IRON)
+    # Iron bands with rivets every 2.6 m.
+    for z in (3.4, 6.0, 8.6, 13.6, 18.8):
+        for k in range(4):
+            xf = rot_z(k * math.pi / 2)
+            b.box((0, -1.47, z), (3.2, 0.1, 0.24), IRON, bevel=0.02, xf=xf)
+            for x in (-0.9, -0.3, 0.3, 0.9):   # brass rivets
+                b.box((x, -1.54, z), (0.08, 0.05, 0.08), GOLD, bevel=0.015, xf=xf)
+    # A small gilded lozenge on each face between the bands (dwarven work on the oak).
     for k in range(4):
         xf = rot_z(k * math.pi / 2)
-        for x in (-0.7, 0.0, 0.7):  # corbels under the belt
-            b.frustum((x, -1.5, 10.4), (0.5, 0.2), (0.6, 0.9), 1.0, TRIM, bevel=0.04, xf=xf)
-    # Upper shaft rhythm: a second belt and the top capital into the ceiling.
-    ring(16.2, 0.35, 3.25, TRIM, 0.05)
-    ring(16.55, 0.12, 3.35, GOLD, 0.02)
+        for z in (4.7, 7.3):
+            lozenge(b, 0.0, z, 0.5, 0.8, 0.1, GOLD, face_y=-sq, xf=xf)
+    # Belt where the arcades spring: stacked beams on carved brackets.
+    ring(11.3, 0.4, 3.4, WD, 0.04)
+    ring(11.7, 0.15, 3.55, GOLD, 0.02)
+    ring(11.85, 0.5, 3.7, WD, 0.05)
     for k in range(4):
         xf = rot_z(k * math.pi / 2)
-        chevron_band(b, -1.05, 1.05, 13.4, 1.4, 0.12, TRIM, face_y=-1.5, xf=xf, step=0.7)
-        for x in (-1.1, 0.0, 1.1):
-            b.frustum((x, -1.5, 18.6), (0.5, 0.2), (0.7, 1.4), 1.2, TRIM, bevel=0.04, xf=xf)
-    ring(19.8, 0.6, 4.6, TRIM, 0.08)
-    return b.build()
+        for x in (-0.75, 0.0, 0.75):
+            # profile: x = out from the face (-Y), y = up (Z); extruded across the face (X)
+            m = Matrix(((0, 0, -1, 0), (-1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+            b.prism([(0, 0), (0.55, 0), (0.12, -1.1), (0, -1.1)], -0.15, 0.15, WL, bevel=0.03,
+                    xf=xf @ tr(x, -sq, 11.3) @ m)
+    # Curved brackets near the top reaching out under the roof trusses.
+    for k in range(4):
+        xf = rot_z(k * math.pi / 2)
+        prev = None
+        for n in range(9):
+            t = n / 8
+            p = (0.0, -sq - 0.05 - 1.4 * (1 - math.cos(t * math.pi / 2)), 14.4 + 2.2 * math.sin(t * math.pi / 2))
+            if prev is not None:
+                q0 = xf @ Vector(prev)
+                q1 = xf @ Vector(p)
+                b.cylinder(tuple(q0), tuple(q1), 0.17, 0.17, 8, WL)
+            prev = p
+        b.box((0, -sq - 0.75, 16.65), (0.4, 1.7, 0.3), WD, bevel=0.03, xf=xf)
+    ring(16.8, 0.35, 3.3, WD, 0.04)
+    ring(19.6, 0.8, 4.2, WD, 0.06)
+    ring(19.5, 0.12, 4.3, GOLD, 0.02)
+    return b.build(smooth_angle=35)
 
 
 def plinth():
@@ -205,7 +224,23 @@ def arch_wall(name, span, wall_w, H=8.0, depth=1.6, rise=3.1):
         lozenge(b, 0.0, rise + t * 0.5, 0.5, 0.7, 0.12, GOLD, face_y=-(depth / 2 + 0.45), xf=xf)
         # frieze over the arch
         chevron_band(b, -W + 0.4, W - 0.4, rise + t + 0.9, 0.9, 0.12, TRIM, face_y=-depth / 2, xf=xf, step=1.1)
-        b.box((0, -depth / 2 - 0.08, rise + t + 2.1), (wall_w - 0.2, 0.2, 0.3), TRIM, bevel=0.04, xf=xf)
+        # Half-timbering above the arch: oak sill and head beams, posts and alternating braces on the stone.
+        zt0, zt1 = rise + t + 2.1, H - 0.35
+        if zt1 - zt0 > 0.8:
+            for z in (zt0, zt1):
+                b.box((0, -depth / 2 - 0.12, z), (wall_w - 0.1, 0.3, 0.42), 'wood_dark', bevel=0.03, xf=xf)
+            n = max(2, int(wall_w / 2.2))
+            xs = [-W + 0.35 + i * (wall_w - 0.7) / n for i in range(n + 1)]
+            for i, x in enumerate(xs):
+                b.box((x, -depth / 2 - 0.1, (zt0 + zt1) / 2), (0.3, 0.26, zt1 - zt0), 'wood_dark', bevel=0.03, xf=xf)
+                if i < n:
+                    x2 = xs[i + 1]
+                    a = math.atan2(zt1 - zt0, x2 - x) * (1 if i % 2 == 0 else -1)
+                    ln = math.hypot(x2 - x, zt1 - zt0) - 0.2
+                    b.box((0, 0, 0), (ln, 0.22, 0.24), 'wood_dark', bevel=0.02,
+                          xf=xf @ tr((x + x2) / 2, -depth / 2 - 0.08, (zt0 + zt1) / 2) @ rot_y(-a))
+        else:
+            b.box((0, -depth / 2 - 0.12, zt0), (wall_w - 0.1, 0.3, 0.42), 'wood_dark', bevel=0.03, xf=xf)
     return b.build()
 
 
@@ -234,7 +269,7 @@ def wall(name, niche):
             b.prism(door_ring(w + grow * 2, h + grow, w + (grow - 0.6) * 2 if k < 2 else w, h + grow - 0.6 if k < 2 else h),
                     0.0, d, mat, bevel=0.05, xf=tr(cx, 0.02, z0) @ rot_x(math.pi / 2))
         # the dark panel and its relief
-        b.prism(door_shape(w, h), 0.0, 0.17, 'paint_blue', xf=tr(cx, 0.02, z0) @ rot_x(math.pi / 2))
+        b.prism(door_shape(w, h), 0.0, 0.17, 'wood_dark', xf=tr(cx, 0.02, z0) @ rot_x(math.pi / 2))
         base = tr(cx, -0.15, z0)
         # mountain: three stepped triangles
         for i, (pw, ph) in enumerate([(3.6, 3.2), (2.6, 2.5), (1.6, 1.7)]):
@@ -256,18 +291,23 @@ def wall(name, niche):
 
 def ceiling_tile():
     b = MeshBuilder('ceiling_tile')
-    b.box((0, 0, 0.6), (10.0, 10.0, 1.2), 'ceiling_sky')   # deep blue with gold stars in every coffer
+    # An oak ceiling (the hall is deep underground): a grid of heavy dark beams, each coffer a stepped oak frame
+    # around a planked panel with a gilded boss.
+    b.box((0, 0, 0.6), (10.0, 10.0, 1.2), 'wood_dark')
     for i in range(2):
         for j in range(2):
             cx, cy = -2.5 + i * 5, -2.5 + j * 5
-            # A stepped frame around a deep blue starry panel, a gold rosette in the middle.
-            for k, (w, d) in enumerate([(4.6, 0.25), (3.9, 0.25), (3.4, 0.3)]):
-                b.box((cx, cy, -d * (k + 0.5)), (w, w, d), TRIM if k == 0 else (GOLD if k == 1 else 'ceiling_sky'),
-                      bevel=0.06 if k != 1 else 0.03)
-            b.box((cx, cy, -0.95), (0.7, 0.7, 0.12), GOLD, bevel=0.03, xf=None)
+            for k, (w, d) in enumerate([(4.6, 0.25), (3.9, 0.12), (3.7, 0.3)]):
+                b.box((cx, cy, -d * (k + 0.5) - (0.06 if k == 2 else 0.0)), (w, w, d),
+                      'wood_dark' if k == 0 else (GOLD if k == 1 else 'wood'), bevel=0.04 if k != 1 else 0.02)
+            for n in range(-4, 5):   # plank seams on the panel
+                b.box((cx + n * 0.4, cy, -1.0), (0.025, 3.6, 0.02), 'black')
+            b.box((cx, cy, -1.06), (0.7, 0.7, 0.12), GOLD, bevel=0.03, xf=None)
     for k in (-5.0, 0.0, 5.0):
-        b.box((k, 0, -0.5), (0.9, 10.0, 1.0), TRIM, bevel=0.06)
-        b.box((0, k, -0.5), (10.0, 0.9, 1.0), TRIM, bevel=0.06)
+        b.box((k, 0, -0.55), (0.9, 10.0, 1.1), 'wood_dark', bevel=0.05)
+        b.box((0, k, -0.55), (10.0, 0.9, 1.1), 'wood_dark', bevel=0.05)
+        b.box((k, 0, -1.08), (0.94, 10.0, 0.06), IRON)
+        b.box((0, k, -1.08), (10.0, 0.94, 0.06), IRON)
     return b.build()
 
 

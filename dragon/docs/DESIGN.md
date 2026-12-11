@@ -309,9 +309,10 @@ son definitivos en estilo pero se pueden rehacer en cualquier momento: son scrip
 ## 10. Arte y escenario (Art)
 
 Referencia de estilo: de cuento, luminoso y saturado (inspirado en *Librarian: Tidy Up the Arcane Library!*, sin copiar
-nada): luz cálida de fuego y velas contra sombras azules que nunca llegan al negro, techo azul con estrellas doradas,
-estandartes azules y rojos, piedra clara de color arena, oro que brilla aunque no le dé una lámpara y un resplandor
-suave en todo lo que emite luz. Formas claras y detalle pintado en los shaders, no fotorrealista. La sala es enana
+nada), pero medieval y subterráneo: mucha madera de roble (columnas, techo artesonado, cerchas, puertas, suelos),
+hierro negro y piedra gris labrada; luz cálida de fuego y velas contra sombras que nunca llegan al negro, estandartes
+azules y rojos, oro que brilla aunque no le dé una lámpara y un resplandor suave en todo lo que emite luz. Sin cielo:
+la sala está bajo la montaña. Formas claras y detalle pintado en los shaders, no fotorrealista. La sala es enana
 (de piedra tallada, geometría de rombos y runas sin texto) y el oro llena todo. No hay texto en ninguna
 textura: lo que se lee está en la interfaz y se traduce.
 
@@ -338,17 +339,19 @@ puerta al fondo, detrás de la montaña de oro donde duerme el dragón. El enano
   yelmos, candelabros, cofres abiertos, espadas clavadas, gemas, estatuillas…), siempre lejos de los caminos y del
   dragón. Los tesoros físicos caen y descansan sobre la misma altura que se ve.
 - **La luz**: braseros cálidos, dos grandes lámparas de velas colgadas sobre la nave, faroles en las naves laterales,
-  luces de relleno doradas sobre el oro, luz ambiente azulada (las sombras son azules, no negras) y un haz frío desde
+  luces de relleno doradas sobre el oro, luz ambiente suave (las sombras nunca son negras) y un haz frío desde
   una grieta del techo sobre la cabeza del dragón y su llave. Tonemapping ACES con más saturación y un bloom amplio. En
   el navegador no hay SSAO, SSIL ni niebla volumétrica, así que la luz ambiente es algo mayor.
-- **Color**: el techo de casetones es azul con estrellas doradas que titilan (`ceiling_sky.gdshader`), los paneles de
-  los nichos están pintados de azul, y de las columnas cuelgan estandartes azules y rojos con un emblema de yunque y
-  corona.
-- **Madera** (lo medieval): cerchas de roble con herrajes cruzan la nave bajo el techo y de ellas cuelgan los
-  candelabros de rueda de carreta con velas; la gran puerta es de tablones de roble con flejes y clavos de hierro; el
+- **Color**: de las columnas cuelgan estandartes azules y rojos con un emblema de yunque y corona; el resto es roble,
+  hierro, piedra gris y oro.
+- **Madera** (lo medieval): las seis grandes columnas son de roble (un núcleo de tablones con cuatro postes redondos en
+  las esquinas, flejes de hierro con remaches de latón, un cinturón tallado donde arrancan los arcos y ménsulas curvas
+  arriba que cargan las cerchas) sobre una base de piedra; el techo es un artesonado de roble con vigas oscuras, paneles
+  de tablas y bollones dorados; los nichos de los muros tienen paneles de roble; cerchas de roble con herrajes cruzan la
+  nave y de ellas cuelgan los candelabros de rueda de carreta con velas; la gran puerta es de tablones de roble con flejes y clavos de hierro; el
   rellano tiene suelo de tablas; hay barriles, cajas, una vagoneta llena de oro y una escalera apoyada en una columna, y
-  en la mazmorra otra rueda de velas, barriles y una caja. La madera lleva una textura de veta generada
-  (`wood.png`, de `gen_textures.py`).
+  en la mazmorra otra rueda de velas, barriles y una caja. La madera lleva una textura de veta con su mapa de
+  relieve (`wood.png`, `wood_nrm.png`, de `gen_textures.py`). La piedra es gris, con manchas amplias y poco grano.
 
 ### El dragón
 

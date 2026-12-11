@@ -24,15 +24,15 @@ static func get_mat(mat_name: String) -> Material:
 static func _make(n: String) -> Material:
 	match n:
 		"stone":
-			return _stone(Color(0.6, 0.55, 0.48), Color(0.68, 0.62, 0.53), 1.0, 0.3)
+			return _stone(Color(0.5, 0.48, 0.45), Color(0.59, 0.56, 0.51), 1.0, 0.35)
 		"stone_trim":
-			return _stone(Color(0.8, 0.75, 0.66), Color(0.86, 0.8, 0.7), 0.0, 0.18)
+			return _stone(Color(0.6, 0.57, 0.52), Color(0.66, 0.62, 0.56), 0.0, 0.22)
 		"stone_dark":
-			return _stone(Color(0.33, 0.31, 0.3), Color(0.38, 0.35, 0.33), 0.6, 0.3)
+			return _stone(Color(0.24, 0.23, 0.22), Color(0.28, 0.27, 0.25), 0.6, 0.3)
 		"stone_floor":
-			return _stone(Color(0.62, 0.57, 0.5), Color(0.7, 0.64, 0.55), 0.0, 0.3)
+			return _stone(Color(0.47, 0.44, 0.41), Color(0.54, 0.5, 0.46), 0.0, 0.35)
 		"stone_warm":
-			return _stone(Color(0.7, 0.62, 0.52), Color(0.77, 0.68, 0.57), 0.0, 0.28)
+			return _stone(Color(0.52, 0.47, 0.42), Color(0.58, 0.52, 0.46), 0.0, 0.3)
 		"gold_trim", "gold":
 			return _metal(Color(1.0, 0.78, 0.34), 0.28, 0.06)
 		"gold_bright":
@@ -63,22 +63,15 @@ static func _make(n: String) -> Material:
 			gc.set_shader_parameter(&"noise_tex", noise())
 			return gc
 		"wood":
-			return _wood(Color(0.56, 0.38, 0.25))
+			return _wood(Color(0.6, 0.43, 0.29))
 		"wood_dark":
-			return _wood(Color(0.38, 0.25, 0.16))
+			return _wood(Color(0.43, 0.3, 0.2))
 		"leather":
 			return _plain(Color(0.24, 0.14, 0.085), 0.72, true)
 		"cloth_red":
 			return _cloth(Color(0.62, 0.1, 0.08))
 		"cloth_blue":
 			return _cloth(Color(0.1, 0.22, 0.58))
-		"paint_blue":
-			return _stone(Color(0.1, 0.2, 0.5), Color(0.13, 0.25, 0.56), 0.0, 0.12)
-		"ceiling_sky":
-			var cs := ShaderMaterial.new()
-			cs.shader = load("res://assets/shaders/ceiling_sky.gdshader")
-			cs.set_shader_parameter(&"noise_tex", noise())
-			return cs
 		"candle":
 			var cw := _plain(Color(0.95, 0.88, 0.72), 0.6, false)
 			cw.emission_enabled = true
@@ -141,6 +134,9 @@ static func _metal(c: Color, rough: float, glow: float) -> StandardMaterial3D:
 static func _wood(c: Color) -> StandardMaterial3D:
 	var m := _plain(c, 0.72, true)
 	m.albedo_texture = load("res://assets/textures/wood.png")
+	m.normal_enabled = true
+	m.normal_texture = load("res://assets/textures/wood_nrm.png")
+	m.normal_scale = 0.8
 	m.uv1_triplanar = true
 	m.uv1_world_triplanar = false
 	m.uv1_scale = Vector3(0.7, 0.7, 0.7)

@@ -54,8 +54,9 @@ void fragment() {
 	vec4 fine = tri(wpos, w, fine_scale);
 	vec4 micro = tri(wpos, w, fine_scale * 4.1);
 	vec3 col = mix(base_color, alt_color, smoothstep(0.25, 0.75, big.r));
-	col *= 0.78 + 0.42 * fine.g;
-	col *= 0.9 + 0.2 * micro.a;
+	// Broad mottling, little speckle: dressed stone, not sand.
+	col *= 0.86 + 0.18 * big.g + 0.1 * (fine.g - 0.5);
+	col *= 0.97 + 0.06 * micro.a;
 	col *= mix(vec3(1.0), COLOR.rgb, use_vertex_color);
 	float crack = fine.b * crack_amount;
 	col *= 1.0 - crack * 0.75;
@@ -63,8 +64,8 @@ void fragment() {
 	float ridge = 1.0 - abs(big.r * 2.0 - 1.0);
 	float vein = smoothstep(0.975, 0.993, ridge) * vein_amount * smoothstep(0.35, 0.7, fine.r);
 	float k = bump_strength * 25.0 * (1.0 - vein);
-	vec3 wn = tri_normal(wpos, normalize(wnrm), w, fine_scale, k, k * 0.5);
-	wn = normalize(wn + (tri_normal(wpos, normalize(wnrm), w, fine_scale * 4.1, 0.0, k * 0.4) - normalize(wnrm)));
+	vec3 wn = tri_normal(wpos, normalize(wnrm), w, fine_scale, k, k * 0.15);
+	wn = normalize(wn + (tri_normal(wpos, normalize(wnrm), w, fine_scale * 4.1, 0.0, k * 0.12) - normalize(wnrm)));
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	ALBEDO = mix(col, vein_color, vein);
 	METALLIC = vein;

@@ -111,10 +111,10 @@ func _environment() -> void:
 	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.03, 0.04, 0.09)
+	env.background_color = Color(0.03, 0.025, 0.02)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.52, 0.55, 0.7)
-	env.ambient_light_energy = 0.95 if compat else 0.62
+	env.ambient_light_color = Color(0.58, 0.56, 0.6)
+	env.ambient_light_energy = 1.3 if compat else 0.85
 	# Metals need something to reflect where no probe reaches: a warm firelit hall all round, used only for
 	# reflections (the background stays dark). Warm overhead too: looking down at the gold reflects it, and a blue
 	# "sky" there turns the coins grey.
@@ -132,7 +132,7 @@ func _environment() -> void:
 	env.sky = sky
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.95 if compat else 0.92
+	env.tonemap_exposure = 1.1 if compat else 1.02
 	env.tonemap_white = 6.0
 	if not compat:
 		env.ssao_enabled = true

@@ -8,6 +8,7 @@ stone grain, cracks, gold veins and scale breakup.
 
   noise_rgba.png  512^2  R: large fbm   G: fine fbm   B: Voronoi crack lines (1 = crack)   A: grain
   wood.png        512^2  wood grain along X with plank seams and knots (albedo multiplier)
+  wood_nrm.png    512^2  its normal map
   cells.png       256^2  R: Voronoi F1 distance   G: cell id (random 0..1)   B: F2 - F1   A: 1
 """
 import os
@@ -111,6 +112,13 @@ def main():
         w *= 1.0 - 0.35 * np.exp(-(d / 7.0) ** 2) * (0.5 + 0.5 * np.cos(d * 0.9))
     w = np.clip(w, 0, 1)
     write_png(os.path.join(OUT, 'wood.png'), np.stack([w, w * 0.97, w * 0.93, np.ones((n, n))], -1))
+    # Its normal map (OpenGL convention): the grain and the plank seams in relief.
+    hgt = w * 1.0
+    dx = (np.roll(hgt, -1, 1) - np.roll(hgt, 1, 1)) * 0.5 * 6.0
+    dy = (np.roll(hgt, -1, 0) - np.roll(hgt, 1, 0)) * 0.5 * 6.0
+    ln = np.sqrt(dx * dx + dy * dy + 1.0)
+    write_png(os.path.join(OUT, 'wood_nrm.png'), np.stack([0.5 - 0.5 * dx / ln, 0.5 + 0.5 * dy / ln, 0.5 + 0.5 / ln,
+                                                          np.ones((n, n))], -1))
     m = 256
     c1, c2, cid = voronoi(m, 16, 6)
     write_png(os.path.join(OUT, 'cells.png'), np.stack([np.clip(c1, 0, 1), cid, np.clip(c2 - c1, 0, 1), np.ones((m, m))], -1))
