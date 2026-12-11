@@ -123,7 +123,7 @@ blender --background --python build_arch.py     # o: python build_arch.py (con p
 | `gen_textures.py` | `game/assets/textures/*.png` | ruido, relieve y celdas para los shaders (piedra, oro, escamas); sin texto. Solo necesita Python y numpy |
 | `build_arch.py` | `game/assets/models/arch.glb` | piezas de la sala enana: columnas, arcos, muros con relieves, escaleras, braseros, estatuas de reyes, la gran puerta |
 | `build_dragon.py` | `game/assets/models/dragon.glb`, `dragon.json` | el dragón con su esqueleto (columna, cuello, cola, patas, alas) y pesos; el `.json` trae sus colisiones, ojos, fosas nasales y el lecho que deja en el oro |
-| `build_props.py` | `game/assets/models/props.glb` | guanteletes y antebrazos del enano, la forma visible de cada tesoro y los objetos hundidos en el oro |
+| `build_props.py` | `game/assets/models/props.glb` | guanteletes y antebrazos del enano, la forma visible de cada tesoro (y la llave), los objetos hundidos en el oro, el candado y la cadena de la reja, estandartes, candelabros, cerchas, barriles, cajas, vagoneta y escalera |
 | `lib.py` | | utilidades comunes (construir mallas, materiales por nombre, exportar) |
 
 Los materiales de los GLB solo llevan un nombre: el juego los cambia por los suyos (`scripts/world/mat_lib.gd` y los

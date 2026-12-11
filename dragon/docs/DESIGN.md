@@ -344,6 +344,11 @@ puerta al fondo, detrás de la montaña de oro donde duerme el dragón. El enano
 - **Color**: el techo de casetones es azul con estrellas doradas que titilan (`ceiling_sky.gdshader`), los paneles de
   los nichos están pintados de azul, y de las columnas cuelgan estandartes azules y rojos con un emblema de yunque y
   corona.
+- **Madera** (lo medieval): cerchas de roble con herrajes cruzan la nave bajo el techo y de ellas cuelgan los
+  candelabros de rueda de carreta con velas; la gran puerta es de tablones de roble con flejes y clavos de hierro; el
+  rellano tiene suelo de tablas; hay barriles, cajas, una vagoneta llena de oro y una escalera apoyada en una columna, y
+  en la mazmorra otra rueda de velas, barriles y una caja. La madera lleva una textura de veta generada
+  (`wood.png`, de `gen_textures.py`).
 
 ### El dragón
 

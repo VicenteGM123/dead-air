@@ -63,9 +63,9 @@ static func _make(n: String) -> Material:
 			gc.set_shader_parameter(&"noise_tex", noise())
 			return gc
 		"wood":
-			return _wood(Color(0.62, 0.4, 0.24))
+			return _wood(Color(0.56, 0.38, 0.25))
 		"wood_dark":
-			return _wood(Color(0.4, 0.25, 0.15))
+			return _wood(Color(0.38, 0.25, 0.16))
 		"leather":
 			return _plain(Color(0.24, 0.14, 0.085), 0.72, true)
 		"cloth_red":

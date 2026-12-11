@@ -210,6 +210,7 @@ func _gate() -> void:
 	gate.lock_position = gate.to_global(gate.lock_position)
 	# Beyond the gate: a short dark passage (the way out).
 	_static_box(Vector3(0.0, -0.25, DUNGEON.end.y + 1.5), Vector3(2.0, 0.5, 3.0), stone)
+	_deco_box(Vector3(0.0, -0.25, DUNGEON.end.y + 1.5), Vector3(2.0, 0.5, 3.0), MatLib.get_mat("stone_floor"))
 	var dark := MatLib.get_mat("stone_dark")
 	for x in [-1.0, 1.0]:
 		_deco_box(Vector3(x, 1.4, DUNGEON.end.y + 1.6), Vector3(0.3, 2.8, 2.6), dark)
@@ -585,11 +586,14 @@ func _wall_x(x0: float, x1: float, z: float, h: float, side: float) -> void:
 	if x1 - x0 < 0.01:
 		return
 	_static_box(Vector3((x0 + x1) * 0.5, h * 0.5, z + side * WALL_T * 0.5), Vector3(x1 - x0, h, WALL_T), stone)
+	# mortar behind the blocks (it shows in the joints)
+	_deco_box(Vector3((x0 + x1) * 0.5, h * 0.5, z + side * WALL_T * 0.5 + side * 0.01), Vector3(x1 - x0, h, WALL_T), MatLib.get_mat("stone_dark"))
 	_blocks(Vector3(x0, 0.0, z), Vector3(1, 0, 0), x1 - x0, h, Vector3(0, 0, -side))
 
 
 func _wall_z(z0: float, z1: float, x: float, h: float, side: float) -> void:
 	_static_box(Vector3(x + side * WALL_T * 0.5, h * 0.5, (z0 + z1) * 0.5), Vector3(WALL_T, h, z1 - z0), stone)
+	_deco_box(Vector3(x + side * WALL_T * 0.5 + side * 0.01, h * 0.5, (z0 + z1) * 0.5), Vector3(WALL_T, h, z1 - z0), MatLib.get_mat("stone_dark"))
 	_blocks(Vector3(x, 0.0, z0), Vector3(0, 0, 1), z1 - z0, h, Vector3(-side, 0, 0))
 
 

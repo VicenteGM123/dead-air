@@ -583,7 +583,7 @@ def landing():
     front edge at y = -7 (facing -Y), down to the vault's stone floor at z = -3.6."""
     b = MeshBuilder('landing')
     W, Dp, H = 12.0, 7.0, 3.6
-    b.box((0, -Dp / 2, -H / 2 - 0.2), (W, Dp, H + 0.4), DARK)
+    b.box((0, -Dp / 2, -H / 2 - 0.25), (W, Dp, H + 0.3), DARK)   # the core stops 10 cm under the deck
     # an oak deck: planks across the balcony in staggered lengths
     rr = lib.rng(12)
     pw = 0.34
